@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-ek-red: #c8102e;
+  --color-ek-red-600: #ad0e28;
+  --color-ek-red-700: #8d0b20;
+  --color-ek-gold: #c9a24a;
+  --color-ek-gold-soft: #f3e6c2;
+  --color-sand-50: #fbf9f4;
+  --color-sand-100: #f6f2e9;
+  --color-sand-200: #eee7d8;
+  --color-sand-300: #dfd4be;
+  --color-ink-950: #0b1120;
+  --color-ink-900: #101a2e;
+  --color-ink-800: #16223a;
+
+  --animate-fade-in: fade-in 0.35s ease-out both;
+  --animate-scale-in: scale-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-in-right: slide-in-right 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-slide-up: slide-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-shimmer: shimmer 1.8s linear infinite;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes slide-in-right {
+  from { opacity: 0.4; transform: translateX(32px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes shimmer {
+  from { background-position: -400px 0; }
+  to { background-position: 400px 0; }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-sand-100 font-sans text-slate-800 antialiased dark:bg-ink-950 dark:text-slate-100;
+    font-feature-settings: "ss01" on, "cv11" on;
+  }
+
+  ::selection {
+    @apply bg-ek-red/15 text-ek-red-700 dark:bg-ek-gold/25 dark:text-ek-gold-soft;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ek-red dark:outline-ek-gold;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 0.55;
+    cursor: pointer;
+  }
+
+  .dark input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-sand-300 dark:bg-slate-700;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer utilities {
+  .tnum {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" on;
+  }
+
+  .surface {
+    @apply rounded-2xl border border-white/70 bg-white/90 shadow-[0_18px_60px_-32px_rgba(15,23,42,0.35)] backdrop-blur-xl dark:border-white/5 dark:bg-ink-900/80;
+  }
+
+  .surface-subtle {
+    @apply rounded-xl border border-sand-200/80 bg-sand-50/80 dark:border-white/5 dark:bg-white/[0.03];
+  }
+
+  .hero-gradient {
+    background:
+      radial-gradient(120% 140% at 100% 0%, rgba(201, 162, 74, 0.28) 0%, transparent 46%),
+      linear-gradient(135deg, #8d0b20 0%, #ad0e28 42%, #4a0a18 100%);
+  }
+
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
