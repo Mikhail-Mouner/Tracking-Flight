@@ -16,5 +16,5 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
   },
-  base: 'racking-Flight',
+  base: '/Tracking-Flight/',
 });
