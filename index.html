@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f4ef" />
+    <meta
+      name="description"
+      content="Family flight tracker for Emirates cabin crew — live status, monthly flight hours, dual time zones and layover contact windows."
+    />
+    <link rel="icon" type="image/svg+xml" href="/Mikhail-Mouner/Tracking-Flight/favicon.svg" />
+    <title>EK Family Flight Tracker</title>
+    <script>
+      (function () {
+        try {
+          var preference = localStorage.getItem('ekflight.theme') || 'system';
+          var dark =
+            preference === 'dark' ||
+            (preference === 'system' &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+        } catch (e) {
+          /* ignore */
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="/Mikhail-Mouner/Tracking-Flight/assets/index-ATiBepIP.js"></script>
+    <link rel="stylesheet" crossorigin href="/Mikhail-Mouner/Tracking-Flight/assets/index-CKoUpqxa.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
