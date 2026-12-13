@@ -16,5 +16,5 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
   },
-  base: 'Mikhail-Mouner/Tracking-Flight',
+  base: 'racking-Flight',
 });
