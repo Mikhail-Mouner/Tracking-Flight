@@ -1,18 +1,21 @@
 # Firebase Cloud Save Plan
 
-> **Status:** Implemented. Remaining manual steps: fill in real Firebase env values and deploy `firestore.rules`.
+> **Status:** Implemented with a shared workspace. Remaining manual steps: enable Anonymous Auth in the Firebase console and deploy `firestore.rules`.
 
 ## Confirmed decisions
-- **Authentication:** Firebase Anonymous Auth (no login UI).
-- **Data saved:** Full app data, including the AeroDataBox API key.
-- **Storage model:** Firebase is the only app-data store. Existing browser/file storage is replaced.
+- **Authentication:** Firebase Anonymous Auth (no login UI). It only satisfies Firestore rules; all visitors share one workspace.
+- **Data saved:** Flights, notes, active flight, profile, home time zone, demo mode, and the AeroDataBox API key.
+- **Local-only data:** Language, theme, and the “include API key in exports” toggle.
+- **Storage model:** One shared Firestore document at `shared/tracker`, read and written by every visitor.
 - **Manual backup:** JSON export/import remains available.
-- **Sync behavior:** Firestore document per anonymous user, debounced auto-save, newer-wins reconciliation.
+- **Sync behavior:** Real-time shared subscription, debounced auto-save, transaction rejects stale writes.
 
 > Tradeoffs accepted:
-> - Clearing browser data creates a new anonymous account; old cloud data becomes unreachable without the original UID.
+> - Everyone with the link can see and edit or wipe the shared flights.
+> - The API key is readable by anyone with the link.
+> - Concurrent edits are last-write-wins per document; `activeFlightId` is shared.
+> - The shared document cannot be deleted through the app or rules.
 > - No app-level offline mirror. Firestore may queue writes during a session, but a reload while offline cannot load data.
-> - The API key is stored in Firestore and is visible to project admins and anyone with the anonymous UID.
 > - Firestore documents have a 1 MiB limit.
 
 ---
@@ -22,14 +25,23 @@
 1. Create a Firebase project and a web app.
 2. Enable **Anonymous** sign-in under Authentication.
 3. Create a **Firestore** database.
-4. Add Firestore rules so each anonymous user can only access their own document:
+4. Deploy the included `firestore.rules`: any authenticated visitor can read and write `shared/tracker`, deleting it is blocked, and legacy `users/{uid}` documents are read-only for their owner:
 
 ```js
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /shared/tracker {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.resource.data.app == 'ek-flight-tracker'
+        && request.resource.data.version == 1;
+      allow delete: if false;
+    }
+
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
     }
   }
 }
@@ -68,7 +80,8 @@ VITE_FIREBASE_APP_ID=
   - Expose `isFirebaseConfigured()`.
 - `src/lib/cloudStorage.ts`
   - Anonymous sign-in.
-  - `loadCloudData`, `subscribeCloudData`, `saveCloudData`, `deleteCloudData`.
+  - `loadSharedData`, `subscribeSharedData`, `saveSharedData`, `seedSharedData`.
+  - `loadLegacyUserData` for one-time migration from `users/{uid}`.
 - `src/lib/cloudPersistence.ts`
   - Debounced (~500 ms) serialized writes.
   - `flush()` and status/error callbacks.
@@ -77,11 +90,11 @@ VITE_FIREBASE_APP_ID=
 Firestore document shape:
 
 ```ts
-// users/{uid}
+// shared/tracker
 {
   app: 'ek-flight-tracker',
   version: 1,
-  settings: Settings,
+  settings: SharedSettings, // no language, theme, or includeKeyInExport
   flights: TrackedFlight[],
   activeFlightId: string | null,
   seededDemo: boolean,
@@ -101,9 +114,10 @@ Firestore document shape:
     - optional `uid`, `lastSyncedAt`, `error`
 
 - `src/hooks/StoreProvider.tsx`
-  - On boot: ensure anonymous auth, then subscribe to `users/{uid}`.
-  - If the document exists: `parseAppData` and hydrate.
-  - If the document is missing: seed demo data or migrate existing `ekflight.data.v1` from localStorage, write it to Firestore, then clear the local copy.
+  - On boot: ensure anonymous auth, then subscribe to `shared/tracker`.
+  - If the document exists: `parseSharedData`, merge local preferences, and hydrate.
+  - If the document is missing: seed demo data or migrate the newest of legacy `users/{uid}` and `ekflight.data.v1`, create the shared document transactionally, then clear the local legacy copy.
+  - Keep language, theme, and the export-key toggle in `localStorage`; never send them to Firestore.
   - Save local changes through the debounced cloud writer.
   - On remote snapshot: apply only if newer by `updatedAt`; ignore echoes and older writes.
   - Flush on `pagehide` and `visibilitychange`.
@@ -132,11 +146,11 @@ Firestore document shape:
 - `src/pages/SettingsPage.tsx`
   - Replace the local/file storage card with a **Cloud sync** card:
     - Status badge.
-    - Anonymous account ID (shortened) with copy button.
+    - “Shared workspace / Everyone with the link”.
     - Last synced time.
     - Retry sync button.
-    - Warning that the anonymous account is tied to this browser and clearing site data loses access.
-    - Note that the API key is stored in Firestore.
+    - Warning that everyone with the link can edit the shared flights.
+    - Warning that the API key is stored in the shared document.
   - Remove file pickers, Copy/Move dialogs, and file imports.
   - Keep export/import.
 
@@ -166,15 +180,16 @@ Delete:
 - Mock the Firebase layer in tests.
 - New `cloudStorage` / `cloudPersistence` tests:
   - Auth failure.
-  - Missing document seeding.
-  - Remote load.
+  - Shared load and subscription.
+  - Create-only seeding and stale-write rejection.
+  - Legacy migration and local-preference splitting.
   - Debounce and serialization.
   - Flush.
   - Error status.
 - Update `src/App.test.tsx`:
   - Remove file-mode tests.
   - Assert cloud loading → dashboard.
-- Update `SettingsPage` tests for the cloud card, UID, retry, and warning.
+- Update `SettingsPage` tests for the shared-workspace card, retry, and local-only language.
 - Update `src/lib/i18n.test.ts` for new cloud keys.
 - Run:
   - `npm run typecheck`
@@ -189,10 +204,10 @@ Delete:
 Update `README.md` with:
 
 - Firebase project setup.
-- Anonymous auth limitation.
-- Firestore rules.
+- Anonymous auth requirement.
+- Shared workspace behavior and rules.
 - Env vars for local and GitHub Pages builds.
-- Cloud-only behavior.
+- Local vs shared data, migration, and API-key visibility.
 - Export/import backup guidance.
 
 ---

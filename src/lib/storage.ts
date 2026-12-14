@@ -1,14 +1,21 @@
-import type { AppData, Settings, ThemePreference } from '@/types/settings';
+import type {
+  AppData,
+  LocalPreferences,
+  Settings,
+  SharedAppData,
+  ThemePreference,
+} from '@/types/settings';
 import type { TrackedFlight } from '@/types/flight';
 import type { Language } from '@/lib/i18n';
 import { deviceTimeZone, isSupportedTimeZone } from '@/lib/datetime';
 import { sanitizeFlight, sanitizeSettings, isRecord } from '@/lib/validation';
-import { isLanguage, t } from '@/lib/i18n';
+import { DEFAULT_LANGUAGE, isLanguage, t } from '@/lib/i18n';
 
 export const DATA_KEY = 'ekflight.data.v1';
 export const THEME_KEY = 'ekflight.theme';
 export const LANG_KEY = 'ekflight.language';
 export const CACHE_KEY = 'ekflight.cache.v1';
+export const INCLUDE_KEY_KEY = 'ekflight.includeKeyInExport';
 
 export function defaultSettings(): Settings {
   return {
@@ -47,6 +54,38 @@ export function writeThemePreference(theme: ThemePreference): void {
     localStorage.setItem(THEME_KEY, theme);
   } catch {
     /* ignore */
+  }
+}
+
+export function readIncludeKeyInExport(): boolean {
+  try {
+    return localStorage.getItem(INCLUDE_KEY_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function writeIncludeKeyInExport(value: boolean): void {
+  try {
+    localStorage.setItem(INCLUDE_KEY_KEY, String(value));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readLocalPreferences(): LocalPreferences {
+  return {
+    language: readLanguagePreference() ?? DEFAULT_LANGUAGE,
+    theme: readThemePreference(),
+    includeKeyInExport: readIncludeKeyInExport(),
+  };
+}
+
+export function writeLocalPreferences(patch: Partial<LocalPreferences>): void {
+  if (patch.language) writeLanguagePreference(patch.language);
+  if (patch.theme) writeThemePreference(patch.theme);
+  if (typeof patch.includeKeyInExport === 'boolean') {
+    writeIncludeKeyInExport(patch.includeKeyInExport);
   }
 }
 
@@ -109,6 +148,87 @@ export function parseAppData(raw: unknown): AppData {
   return {
     version: 1,
     settings: settings ?? defaultSettings(),
+    flights,
+    activeFlightId,
+    seededDemo: raw.seededDemo === true,
+    updatedAt:
+      typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+  };
+}
+
+export function toSharedData(data: AppData): SharedAppData {
+  const { language, theme: _theme, includeKeyInExport, ...settings } =
+    data.settings;
+  void language;
+  void _theme;
+  void includeKeyInExport;
+  return {
+    version: 1,
+    settings,
+    flights: data.flights,
+    activeFlightId: data.activeFlightId,
+    seededDemo: data.seededDemo,
+    updatedAt: data.updatedAt,
+  };
+}
+
+export function mergeSharedData(
+  shared: SharedAppData,
+  preferences: LocalPreferences,
+): AppData {
+  return {
+    version: 1,
+    settings: { ...shared.settings, ...preferences },
+    flights: shared.flights,
+    activeFlightId: shared.activeFlightId,
+    seededDemo: shared.seededDemo,
+    updatedAt: shared.updatedAt,
+  };
+}
+
+export function parseSharedData(raw: unknown): SharedAppData {
+  if (!isRecord(raw)) {
+    throw new Error(t('import.invalidBackup'));
+  }
+
+  const version = raw.version;
+  if (typeof version === 'number' && version > 1) {
+    throw new Error(t('import.newerVersion'));
+  }
+
+  if (!Array.isArray(raw.flights)) {
+    throw new Error(t('import.missingFlights'));
+  }
+
+  const flights = raw.flights
+    .map((flight) => sanitizeFlight(flight))
+    .filter((flight): flight is TrackedFlight => Boolean(flight));
+
+  if (raw.flights.length > 0 && flights.length === 0) {
+    throw new Error(t('import.noneReadable'));
+  }
+
+  const settings = sanitizeSettings({
+    ...(isRecord(raw.settings) ? raw.settings : {}),
+    language: DEFAULT_LANGUAGE,
+    theme: 'system',
+    includeKeyInExport: false,
+  }) ?? defaultSettings();
+  const { language: _language, theme: _theme, includeKeyInExport: _include, ...sharedSettings } =
+    settings;
+  void _language;
+  void _theme;
+  void _include;
+
+  const activeFlightId =
+    typeof raw.activeFlightId === 'string' &&
+    flights.some((flight) => flight.id === raw.activeFlightId)
+      ? raw.activeFlightId
+      : flights[0]?.id ?? null;
+
+  return {
+    version: 1,
+    settings: sharedSettings,
     flights,
     activeFlightId,
     seededDemo: raw.seededDemo === true,

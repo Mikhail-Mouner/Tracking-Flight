@@ -3,14 +3,21 @@ import type { AppData } from '@/types/settings';
 import { createDemoFlights } from '@/lib/mock/demo';
 import {
   DATA_KEY,
+  INCLUDE_KEY_KEY,
   LANG_KEY,
+  THEME_KEY,
   clearAppData,
   createDefaultData,
   defaultSettings,
+  mergeSharedData,
   parseAppData,
+  parseSharedData,
   readLanguagePreference,
+  readLocalPreferences,
   readStoredAppData,
+  toSharedData,
   writeLanguagePreference,
+  writeLocalPreferences,
 } from '@/lib/storage';
 
 function sampleData(): AppData {
@@ -104,5 +111,64 @@ describe('language preference', () => {
   it('ignores unsupported language values', () => {
     localStorage.setItem(LANG_KEY, 'fr');
     expect(readLanguagePreference()).toBeNull();
+  });
+});
+
+
+describe('shared and local split', () => {
+  it('strips language, theme, and export preference from shared data', () => {
+    const data = sampleData();
+    data.settings.theme = 'dark';
+    data.settings.includeKeyInExport = true;
+    const shared = toSharedData(data);
+
+    expect(shared.settings).not.toHaveProperty('language');
+    expect(shared.settings).not.toHaveProperty('theme');
+    expect(shared.settings).not.toHaveProperty('includeKeyInExport');
+    expect(shared.settings.apiKey).toBe('secret');
+    expect(shared.flights).toEqual(data.flights);
+  });
+
+  it('merges local preferences back into shared data', () => {
+    const shared = toSharedData(sampleData());
+    const merged = mergeSharedData(shared, {
+      language: 'en',
+      theme: 'light',
+      includeKeyInExport: true,
+    });
+
+    expect(merged.settings.language).toBe('en');
+    expect(merged.settings.theme).toBe('light');
+    expect(merged.settings.includeKeyInExport).toBe(true);
+    expect(merged.settings.apiKey).toBe('secret');
+  });
+
+  it('parses shared documents without requiring local preferences', () => {
+    const shared = toSharedData(sampleData());
+    const parsed = parseSharedData({
+      ...shared,
+      settings: { ...shared.settings, demoMode: false },
+    });
+
+    expect(parsed.flights).toHaveLength(shared.flights.length);
+    expect(parsed.settings.demoMode).toBe(false);
+    expect(parsed.settings).not.toHaveProperty('language');
+  });
+
+  it('stores local preferences in their own browser keys', () => {
+    writeLocalPreferences({
+      language: 'ar',
+      theme: 'dark',
+      includeKeyInExport: true,
+    });
+
+    expect(readLocalPreferences()).toEqual({
+      language: 'ar',
+      theme: 'dark',
+      includeKeyInExport: true,
+    });
+    expect(localStorage.getItem(LANG_KEY)).toBe('ar');
+    expect(localStorage.getItem(THEME_KEY)).toBe('dark');
+    expect(localStorage.getItem(INCLUDE_KEY_KEY)).toBe('true');
   });
 });

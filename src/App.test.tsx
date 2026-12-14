@@ -5,18 +5,30 @@ import { App } from '@/App';
 import { StoreProvider } from '@/hooks/StoreProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 
-const cloud = vi.hoisted(() => ({
-  data: null as unknown,
-  failAuth: false,
-}));
+const cloud = vi.hoisted(() => {
+  const state = {
+    data: null as unknown,
+    failAuth: false,
+  };
+  return {
+    state,
+    ensure: vi.fn(async () => {
+      if (state.failAuth) throw new Error('Cloud unavailable');
+      return { uid: 'anon-test-user' };
+    }),
+    seed: vi.fn(async (data: unknown) => {
+      state.data = data;
+      return true;
+    }),
+    save: vi.fn(async (data: unknown) => {
+      state.data = data;
+    }),
+  };
+});
 
 vi.mock('@/lib/cloudStorage', () => ({
-  ensureAnonymousUser: async () => {
-    if (cloud.failAuth) throw new Error('Cloud unavailable');
-    return { uid: 'anon-test-user' };
-  },
-  subscribeCloudData: (
-    _uid: string,
+  ensureAnonymousUser: cloud.ensure,
+  subscribeSharedData: (
     onData: (snapshot: {
       data: unknown;
       fromCache: boolean;
@@ -25,17 +37,17 @@ vi.mock('@/lib/cloudStorage', () => ({
   ) => {
     queueMicrotask(() =>
       onData({
-        data: cloud.data,
+        data: cloud.state.data,
         fromCache: false,
         hasPendingWrites: false,
       }),
     );
     return () => undefined;
   },
-  saveCloudData: async (_uid: string, data: unknown) => {
-    cloud.data = data;
-  },
-  deleteCloudData: async () => undefined,
+  seedSharedData: cloud.seed,
+  saveSharedData: cloud.save,
+  loadSharedData: async () => cloud.state.data,
+  loadLegacyUserData: async () => null,
   cloudErrorMessage: (error: unknown) =>
     error instanceof Error ? error.message : 'Cloud error',
 }));
@@ -55,8 +67,11 @@ function renderApp(path: string) {
 describe('app routes', () => {
   beforeEach(() => {
     localStorage.clear();
-    cloud.data = null;
-    cloud.failAuth = false;
+    cloud.state.data = null;
+    cloud.state.failAuth = false;
+    cloud.ensure.mockClear();
+    cloud.seed.mockClear();
+    cloud.save.mockClear();
   });
 
   it('renders the dashboard with the seeded demo rotation', async () => {
@@ -95,10 +110,13 @@ describe('app routes', () => {
     expect(document.documentElement.lang).toBe('ar');
     expect(screen.getByText('اللغة')).toBeInTheDocument();
 
-    await waitFor(() => {
-      const data = cloud.data as { settings?: { language?: string } } | null;
-      expect(data?.settings?.language).toBe('ar');
-    });
+    await waitFor(() =>
+      expect(localStorage.getItem('ekflight.language')).toBe('ar'),
+    );
+    const shared = cloud.state.data as {
+      settings?: Record<string, unknown>;
+    } | null;
+    expect(shared?.settings?.language).toBeUndefined();
   });
 
   it('toggles the interface language from the top bar', async () => {
@@ -112,7 +130,7 @@ describe('app routes', () => {
   });
 
   it('shows the cloud gate when sign-in fails and retries', async () => {
-    cloud.failAuth = true;
+    cloud.state.failAuth = true;
     renderApp('/');
 
     expect(
@@ -120,7 +138,7 @@ describe('app routes', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/cloud unavailable/i)).toBeInTheDocument();
 
-    cloud.failAuth = false;
+    cloud.state.failAuth = false;
     fireEvent.click(screen.getByRole('button', { name: /retry sync/i }));
 
     expect(

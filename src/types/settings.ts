@@ -15,6 +15,28 @@ export interface Settings {
   includeKeyInExport: boolean;
 }
 
+export type LocalPreferenceKey = 'language' | 'theme' | 'includeKeyInExport';
+
+export interface LocalPreferences {
+  language: Language;
+  theme: ThemePreference;
+  includeKeyInExport: boolean;
+}
+
+export type SharedSettings = Omit<
+  Settings,
+  'language' | 'theme' | 'includeKeyInExport'
+>;
+
+export interface SharedAppData {
+  version: 1;
+  settings: SharedSettings;
+  flights: TrackedFlight[];
+  activeFlightId: string | null;
+  seededDemo: boolean;
+  updatedAt: string;
+}
+
 export interface AppData {
   version: 1;
   settings: Settings;

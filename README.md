@@ -26,8 +26,10 @@ view. Built with React, TypeScript, and Vite.
 - **Motion** — page transitions, staggered card entrances, an animated
   traveling plane on route lines, and count-up stats, all respecting the
   user's reduced-motion preference.
-- Flights, notes, and settings sync automatically to Firebase Firestore under an
-  anonymous account. JSON export/import remains available for manual backups.
+- Flights, notes, profile, and the API key are stored in one shared Firebase
+  Firestore document that every visitor sees and edits. Language, theme, and the
+  export-key toggle stay on each device. JSON export/import remains available
+  for manual backups.
 
 ## Tech stack
 
@@ -56,10 +58,10 @@ http://localhost:5173/Tracking-Flight/.
 
 ## Cloud storage (Firebase)
 
-All app data is saved to Google Cloud Firestore using an anonymous Firebase
-account. There is no login screen: the first visit creates a permanent anonymous
-account in this browser, and every change is written to a single Firestore
-document at `users/{uid}` after a short debounce.
+Shared app data is saved to one Firestore document at `shared/tracker`. There is
+no login screen: every visit signs in anonymously so Firestore rules can allow
+reads and writes, then subscribes to the same document. Language, theme, and the
+“include API key in exports” toggle are stored only in this browser.
 
 ### 1. Create the Firebase project
 
@@ -86,8 +88,9 @@ VITE_FIREBASE_APP_ID=your-firebase-app-id
 
 ### 3. Deploy the security rules
 
-The included `firestore.rules` only lets a signed-in user read and write their
-own `users/{uid}` document. Deploy them with the Firebase CLI:
+The included `firestore.rules` lets any anonymous visitor read and write
+`shared/tracker`, blocks deleting it, and keeps legacy `users/{uid}` documents
+readable only by their owner. Deploy them with the Firebase CLI:
 
 ```bash
 npm install -g firebase-tools
@@ -95,24 +98,29 @@ firebase login
 firebase deploy --only firestore:rules --project your-project-id
 ```
 
-### How cloud sync behaves
+### How shared sync behaves
 
+- Every visitor subscribes to `shared/tracker`; updates appear in real time.
+- Shared data includes flights, notes, the active flight, profile names, home
+  time zone, demo mode, and the AeroDataBox API key.
+- Language, theme, and the export-key toggle never enter Firestore.
 - Every change is debounced (about 500 ms) and then written to Firestore.
   Pending writes are flushed when the tab is hidden or closed.
-- On load, the newest version wins: if the cloud document is newer it replaces
-  the local state; otherwise the local state is saved to the cloud.
-- Existing `localStorage` data from older versions is migrated once, then cleared.
-- The UI shows a connecting gate on first load and a banner with a retry action
-  if Firebase is unreachable or the rules reject the request.
-- The anonymous account is tied to this browser. Clearing site data or using
-  another device starts a new, empty account, so export a backup regularly.
-- The Firestore document includes your AeroDataBox API key if you added one.
-  Anyone with the account ID and access to the Firebase project can read it.
+- **Everyone with the link can edit the shared data.** A transaction rejects
+  writes from a client whose copy is older, but two users editing at the same
+  time can still overwrite each other. The document cannot be deleted.
+- When `shared/tracker` is missing, the app copies the current anonymous
+  account’s legacy data (or legacy `localStorage`) into it. Open the app in your
+  existing browser first after deploying so your current data is migrated before
+  another visitor creates a fresh document.
+- Anonymous sign-in is still required for Firestore rules. Clearing site data
+  creates a new session but does not delete the shared data.
+- The shared Firestore document contains the AeroDataBox API key. **Anyone with
+  the link can read it.** Rotate the key if the link is shared too widely.
 - Firestore documents are limited to 1 MiB. The app shows an error instead of
   writing an oversized document.
 
-JSON export/import in Settings remains available for manual backups and moving
-data between accounts.
+JSON export/import in Settings remains available for manual backups.
 
 ### Troubleshooting
 

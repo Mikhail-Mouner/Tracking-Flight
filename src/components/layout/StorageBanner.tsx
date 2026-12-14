@@ -52,11 +52,9 @@ export function StorageBanner() {
         <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
           {description}
         </p>
-        {storage.uid ? (
-          <p className="mt-0.5 truncate text-xs text-amber-800/80 dark:text-amber-200/70">
-            {t('set.cloud.account')}: {storage.uid}
-          </p>
-        ) : null}
+        <p className="mt-0.5 text-xs text-amber-800/80 dark:text-amber-200/70">
+          {t('set.cloud.workspace')}
+        </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <Button

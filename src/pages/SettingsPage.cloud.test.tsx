@@ -4,14 +4,24 @@ import { SettingsPage } from '@/pages/SettingsPage';
 import { StoreProvider } from '@/hooks/StoreProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 
-const cloud = vi.hoisted(() => ({
-  ensure: vi.fn(async () => ({ uid: 'anon-test-user' })),
-}));
+const cloud = vi.hoisted(() => {
+  const state = { data: null as unknown };
+  return {
+    state,
+    ensure: vi.fn(async () => ({ uid: 'anon-test-user' })),
+    save: vi.fn(async (data: unknown) => {
+      state.data = data;
+    }),
+    seed: vi.fn(async (data: unknown) => {
+      state.data = data;
+      return true;
+    }),
+  };
+});
 
 vi.mock('@/lib/cloudStorage', () => ({
   ensureAnonymousUser: cloud.ensure,
-  subscribeCloudData: (
-    _uid: string,
+  subscribeSharedData: (
     onData: (snapshot: {
       data: unknown;
       fromCache: boolean;
@@ -19,12 +29,18 @@ vi.mock('@/lib/cloudStorage', () => ({
     }) => void,
   ) => {
     queueMicrotask(() =>
-      onData({ data: null, fromCache: false, hasPendingWrites: false }),
+      onData({
+        data: cloud.state.data,
+        fromCache: false,
+        hasPendingWrites: false,
+      }),
     );
     return () => undefined;
   },
-  saveCloudData: async () => undefined,
-  deleteCloudData: async () => undefined,
+  seedSharedData: cloud.seed,
+  saveSharedData: cloud.save,
+  loadSharedData: async () => cloud.state.data,
+  loadLegacyUserData: async () => null,
   cloudErrorMessage: (error: unknown) =>
     error instanceof Error ? error.message : 'Cloud error',
 }));
@@ -42,36 +58,22 @@ function renderSettings() {
 describe('Settings cloud card', () => {
   beforeEach(() => {
     localStorage.clear();
+    cloud.state.data = null;
     cloud.ensure.mockClear();
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: vi.fn().mockResolvedValue(undefined) },
-    });
+    cloud.save.mockClear();
+    cloud.seed.mockClear();
   });
 
-  it('shows the anonymous account, connection status, and warnings', async () => {
+  it('shows the shared workspace, connection status, and warnings', async () => {
     renderSettings();
 
-    expect(await screen.findByText('Cloud sync')).toBeInTheDocument();
-    expect(screen.getByText('Anonymous account ID')).toBeInTheDocument();
-    expect(screen.getByText('anon-test-user')).toBeInTheDocument();
+    expect(await screen.findByText('Shared cloud data')).toBeInTheDocument();
+    expect(screen.getByText('Shared workspace')).toBeInTheDocument();
+    expect(screen.getByText('Everyone with the link')).toBeInTheDocument();
     expect(screen.getAllByText('Connected').length).toBeGreaterThan(0);
-    expect(screen.getByText(/tied to this browser/i)).toBeInTheDocument();
-    expect(screen.getByText(/API key is stored/i)).toBeInTheDocument();
+    expect(screen.getByText(/can see and edit these flights/i)).toBeInTheDocument();
+    expect(screen.getByText(/API key is stored in this shared workspace/i)).toBeInTheDocument();
     expect(screen.getByText(/Last synced/i)).toBeInTheDocument();
-  });
-
-  it('copies the anonymous account ID', async () => {
-    renderSettings();
-
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Copy account ID' }),
-    );
-
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('anon-test-user');
-    await waitFor(() =>
-      expect(screen.getAllByText('Account ID copied').length).toBeGreaterThan(0),
-    );
   });
 
   it('reconnects to Firebase on retry', async () => {
@@ -80,5 +82,22 @@ describe('Settings cloud card', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Retry sync' }));
 
     await waitFor(() => expect(cloud.ensure).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps the language preference on this device without saving it to the shared document', async () => {
+    renderSettings();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'العربية' }),
+    );
+
+    await waitFor(() =>
+      expect(localStorage.getItem('ekflight.language')).toBe('ar'),
+    );
+    const shared = cloud.state.data as {
+      settings?: Record<string, unknown>;
+    } | null;
+    expect(shared?.settings?.language).toBeUndefined();
+    expect(cloud.save).not.toHaveBeenCalled();
   });
 });

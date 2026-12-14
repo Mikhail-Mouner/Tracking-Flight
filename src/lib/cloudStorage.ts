@@ -1,18 +1,19 @@
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import {
-  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
-  setDoc,
 } from 'firebase/firestore';
-import type { AppData } from '@/types/settings';
+import type { SharedAppData } from '@/types/settings';
 import { t } from '@/lib/i18n';
 import { isFirebaseConfigured, getFirebaseAuth, getFirebaseDb } from '@/lib/firebase';
 
 const USERS_COLLECTION = 'users';
+const SHARED_COLLECTION = 'shared';
+const SHARED_DOC_ID = 'tracker';
 const MAX_DOCUMENT_BYTES = 900_000;
 
 export interface CloudSnapshot {
@@ -51,22 +52,30 @@ export async function ensureAnonymousUser(): Promise<User> {
   return credential.user;
 }
 
-function cloudDocRef(uid: string) {
+function legacyDocRef(uid: string) {
   return doc(getFirebaseDb(), USERS_COLLECTION, uid);
 }
 
-export async function loadCloudData(uid: string): Promise<AppData | null> {
-  const snapshot = await getDoc(cloudDocRef(uid));
-  return snapshot.exists() ? (snapshot.data() as AppData) : null;
+function sharedDocRef() {
+  return doc(getFirebaseDb(), SHARED_COLLECTION, SHARED_DOC_ID);
 }
 
-export function subscribeCloudData(
-  uid: string,
+export async function loadLegacyUserData(uid: string): Promise<unknown | null> {
+  const snapshot = await getDoc(legacyDocRef(uid));
+  return snapshot.exists() ? snapshot.data() : null;
+}
+
+export async function loadSharedData(): Promise<SharedAppData | null> {
+  const snapshot = await getDoc(sharedDocRef());
+  return snapshot.exists() ? (snapshot.data() as SharedAppData) : null;
+}
+
+export function subscribeSharedData(
   onData: (snapshot: CloudSnapshot) => void,
   onError: (error: unknown) => void,
 ): () => void {
   return onSnapshot(
-    cloudDocRef(uid),
+    sharedDocRef(),
     (snapshot) => {
       onData({
         data: snapshot.exists() ? snapshot.data() : null,
@@ -78,27 +87,57 @@ export function subscribeCloudData(
   );
 }
 
-export async function saveCloudData(uid: string, data: AppData): Promise<void> {
-  let cleanData: Record<string, unknown>;
+function serializableSharedData(data: SharedAppData): Record<string, unknown> {
   let serialized: string;
   try {
-    serialized = JSON.stringify({ ...data, app: 'ek-flight-tracker' });
-    cleanData = JSON.parse(serialized) as Record<string, unknown>;
+    serialized = JSON.stringify({
+      ...data,
+      app: 'ek-flight-tracker',
+    });
   } catch {
     throw new Error(t('set.cloud.err.writeFailed'));
   }
+
   if (new TextEncoder().encode(serialized).length > MAX_DOCUMENT_BYTES) {
     throw new Error(t('set.cloud.err.tooLarge'));
   }
 
-  await setDoc(cloudDocRef(uid), {
-    ...cleanData,
+  return JSON.parse(serialized) as Record<string, unknown>;
+}
+
+export async function saveSharedData(data: SharedAppData): Promise<void> {
+  const payload = serializableSharedData(data);
+  const next = {
+    ...payload,
     syncedAt: serverTimestamp(),
+  };
+
+  await runTransaction(getFirebaseDb(), async (transaction) => {
+    const snapshot = await transaction.get(sharedDocRef());
+    const current = snapshot.exists()
+      ? (snapshot.data() as { updatedAt?: unknown }).updatedAt
+      : null;
+    if (
+      typeof current === 'string' &&
+      new Date(current).getTime() > new Date(data.updatedAt).getTime()
+    ) {
+      return;
+    }
+    transaction.set(sharedDocRef(), next);
   });
 }
 
-export async function deleteCloudData(uid: string): Promise<void> {
-  await deleteDoc(cloudDocRef(uid));
+export async function seedSharedData(data: SharedAppData): Promise<boolean> {
+  const payload = serializableSharedData(data);
+  return runTransaction(getFirebaseDb(), async (transaction) => {
+    const snapshot = await transaction.get(sharedDocRef());
+    if (snapshot.exists()) return false;
+    transaction.set(sharedDocRef(), {
+      ...payload,
+      syncedAt: serverTimestamp(),
+    });
+    return true;
+  });
 }
 
 function firebaseCode(error: unknown): string | null {

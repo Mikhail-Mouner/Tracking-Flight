@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { createDefaultData } from '@/lib/storage';
-import type { AppData } from '@/types/settings';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDefaultData, toSharedData } from '@/lib/storage';
+import type { SharedAppData } from '@/types/settings';
 
 const firebase = vi.hoisted(() => ({
   configured: false,
@@ -16,23 +16,30 @@ vi.mock('@/lib/firebase', () => ({
 }));
 
 vi.mock('firebase/firestore', () => ({
-  deleteDoc: vi.fn(),
-  doc: vi.fn(() => ({ path: 'users/test' })),
+  doc: vi.fn((_db: unknown, collection: string, id: string) => ({
+    path: `${collection}/${id}`,
+  })),
   getDoc: vi.fn(),
   onSnapshot: vi.fn(),
+  runTransaction: vi.fn(),
   serverTimestamp: vi.fn(() => 'server-timestamp'),
-  setDoc: vi.fn(),
 }));
 
-import { cloudErrorMessage, ensureAnonymousUser, saveCloudData } from '@/lib/cloudStorage';
+import { runTransaction } from 'firebase/firestore';
+import {
+  cloudErrorMessage,
+  ensureAnonymousUser,
+  seedSharedData,
+  saveSharedData,
+} from '@/lib/cloudStorage';
 import { translate } from '@/lib/i18n';
 
-function withKey(apiKey: string): AppData {
+function withKey(apiKey: string): SharedAppData {
   const base = createDefaultData();
-  return {
+  return toSharedData({
     ...base,
     settings: { ...base.settings, apiKey },
-  };
+  });
 }
 
 describe('ensureAnonymousUser', () => {
@@ -44,32 +51,95 @@ describe('ensureAnonymousUser', () => {
   });
 });
 
-describe('saveCloudData', () => {
-  it('rejects data that would exceed the Firestore document limit', async () => {
+describe('saveSharedData', () => {
+  beforeEach(() => {
     firebase.configured = true;
     firebase.db = {};
-    const huge = withKey('x'.repeat(900_001));
-
-    await expect(saveCloudData('test', huge)).rejects.toThrow(
-      translate('en', 'set.cloud.err.tooLarge'),
-    );
+    vi.mocked(runTransaction).mockReset();
   });
 
-  it('writes the app marker and a server sync timestamp', async () => {
-    firebase.configured = true;
-    firebase.db = {};
-    const { setDoc } = await import('firebase/firestore');
+  it('rejects data that would exceed the Firestore document limit', async () => {
+    const huge = withKey('x'.repeat(900_001));
 
-    await saveCloudData('test', withKey('key-123'));
+    await expect(saveSharedData(huge)).rejects.toThrow(
+      translate('en', 'set.cloud.err.tooLarge'),
+    );
+    expect(runTransaction).not.toHaveBeenCalled();
+  });
 
-    expect(setDoc).toHaveBeenCalledWith(
-      { path: 'users/test' },
+  it('writes to the shared document with an app marker and server timestamp', async () => {
+    const set = vi.fn();
+    vi.mocked(runTransaction).mockImplementation(async (_db, update) =>
+      update({
+        get: vi.fn().mockResolvedValue({ exists: () => false }),
+        set,
+      } as never),
+    );
+
+    await saveSharedData(withKey('key-123'));
+
+    expect(set).toHaveBeenCalledWith(
+      { path: 'shared/tracker' },
       expect.objectContaining({
         app: 'ek-flight-tracker',
         syncedAt: 'server-timestamp',
         settings: expect.objectContaining({ apiKey: 'key-123' }),
       }),
     );
+  });
+
+  it('does not overwrite a newer shared document', async () => {
+    const set = vi.fn();
+    vi.mocked(runTransaction).mockImplementation(async (_db, update) =>
+      update({
+        get: vi.fn().mockResolvedValue({
+          exists: () => true,
+          data: () => ({ updatedAt: '2030-01-01T00:00:00.000Z' }),
+        }),
+        set,
+      } as never),
+    );
+
+    await saveSharedData(withKey('key-123'));
+
+    expect(set).not.toHaveBeenCalled();
+  });
+});
+
+describe('seedSharedData', () => {
+  beforeEach(() => {
+    firebase.configured = true;
+    firebase.db = {};
+    vi.mocked(runTransaction).mockReset();
+  });
+
+  it('creates the shared document only when it is missing', async () => {
+    const set = vi.fn();
+    vi.mocked(runTransaction).mockImplementation(async (_db, update) =>
+      update({
+        get: vi.fn().mockResolvedValue({ exists: () => false }),
+        set,
+      } as never),
+    );
+
+    await expect(seedSharedData(withKey('key-123'))).resolves.toBe(true);
+    expect(set).toHaveBeenCalledWith(
+      { path: 'shared/tracker' },
+      expect.objectContaining({ app: 'ek-flight-tracker' }),
+    );
+  });
+
+  it('returns false without writing when the document already exists', async () => {
+    const set = vi.fn();
+    vi.mocked(runTransaction).mockImplementation(async (_db, update) =>
+      update({
+        get: vi.fn().mockResolvedValue({ exists: () => true }),
+        set,
+      } as never),
+    );
+
+    await expect(seedSharedData(withKey('key-123'))).resolves.toBe(false);
+    expect(set).not.toHaveBeenCalled();
   });
 });
 

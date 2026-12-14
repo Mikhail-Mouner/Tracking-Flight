@@ -1,20 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AppData } from '@/types/settings';
-import { createDefaultData } from '@/lib/storage';
+import type { SharedAppData } from '@/types/settings';
+import { createDefaultData, toSharedData } from '@/lib/storage';
 import { CloudPersistence } from '@/lib/cloudPersistence';
 import type { CloudPersistenceEvent } from '@/lib/cloudPersistence';
 
 vi.mock('@/lib/cloudStorage', () => ({
-  saveCloudData: vi.fn(),
+  saveSharedData: vi.fn(),
   cloudErrorMessage: (error: unknown) =>
     error instanceof Error ? error.message : 'Cloud error',
 }));
 
-function data(updatedAt: string): AppData {
-  return {
+function data(updatedAt: string): SharedAppData {
+  return toSharedData({
     ...createDefaultData(),
     updatedAt,
-  };
+  });
 }
 
 describe('CloudPersistence', () => {
@@ -30,7 +30,7 @@ describe('CloudPersistence', () => {
   it('debounces writes and keeps only the newest snapshot', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const persistence = new CloudPersistence({ delay: 500, save });
-    persistence.attach('user-1');
+    persistence.attach();
 
     persistence.save(data('2026-01-01T00:00:00.000Z'));
     await vi.advanceTimersByTimeAsync(200);
@@ -41,7 +41,6 @@ describe('CloudPersistence', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith(
-      'user-1',
       expect.objectContaining({ updatedAt: '2026-01-01T00:00:01.000Z' }),
     );
   });
@@ -49,7 +48,7 @@ describe('CloudPersistence', () => {
   it('flushes pending writes immediately', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const persistence = new CloudPersistence({ delay: 5_000, save });
-    persistence.attach('user-1');
+    persistence.attach();
     persistence.save(data('2026-01-01T00:00:00.000Z'));
 
     await persistence.flush();
@@ -75,7 +74,7 @@ describe('CloudPersistence', () => {
       save,
       onEvent: (event) => events.push(event),
     });
-    persistence.attach('user-1');
+    persistence.attach();
     persistence.save(data('2026-01-01T00:00:00.000Z'));
 
     await vi.advanceTimersByTimeAsync(10);
@@ -97,7 +96,7 @@ describe('CloudPersistence', () => {
       save,
       onEvent: (event) => events.push(event),
     });
-    persistence.attach('user-1');
+    persistence.attach();
     persistence.save(data('2026-01-01T00:00:00.000Z'));
 
     await vi.advanceTimersByTimeAsync(10);
@@ -116,7 +115,7 @@ describe('CloudPersistence', () => {
   it('coalesces flushes queued before the first write starts', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const persistence = new CloudPersistence({ delay: 10, save });
-    persistence.attach('user-1');
+    persistence.attach();
     persistence.save(data('2026-01-01T00:00:00.000Z'));
 
     const first = persistence.flush();
@@ -126,7 +125,6 @@ describe('CloudPersistence', () => {
 
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith(
-      'user-1',
       expect.objectContaining({ updatedAt: '2026-01-01T00:00:01.000Z' }),
     );
   });

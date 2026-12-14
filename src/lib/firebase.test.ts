@@ -1,25 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { isFirebaseConfigComplete } from '@/lib/firebase';
 
-const realConfig = {
-  apiKey: 'AIzaSyDg_0AJUDKB7bxM5CiauEwGzai1xQFILOk',
-  authDomain: 'tracking-flight-c7f2f.firebaseapp.com',
-  projectId: 'tracking-flight-c7f2f',
-  storageBucket: 'tracking-flight-c7f2f.firebasestorage.app',
-  messagingSenderId: '859713097370',
-  appId: '1:859713097370:web:ebcc9cd3bbbca431639923',
+const completeConfig = {
+  apiKey: 'test-api-key-123',
+  authDomain: 'flight-test.firebaseapp.com',
+  projectId: 'flight-test',
+  storageBucket: 'flight-test.firebasestorage.app',
+  messagingSenderId: '1234567890',
+  appId: '1:1234567890:web:abcdef123456',
 };
 
 describe('isFirebaseConfigComplete', () => {
-  it('accepts a real Firebase web config', () => {
-    expect(isFirebaseConfigComplete(realConfig)).toBe(true);
+  it('accepts a complete Firebase web config', () => {
+    expect(isFirebaseConfigComplete(completeConfig)).toBe(true);
   });
 
   it('rejects missing required values', () => {
     for (const key of ['apiKey', 'authDomain', 'projectId', 'appId'] as const) {
-      expect(isFirebaseConfigComplete({ ...realConfig, [key]: '' })).toBe(false);
+      expect(isFirebaseConfigComplete({ ...completeConfig, [key]: '' })).toBe(
+        false,
+      );
       expect(
-        isFirebaseConfigComplete({ ...realConfig, [key]: undefined }),
+        isFirebaseConfigComplete({ ...completeConfig, [key]: undefined }),
       ).toBe(false);
     }
   });

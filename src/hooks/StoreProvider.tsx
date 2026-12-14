@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { AppData } from '@/types/settings';
+import type {
+  AppData,
+  LocalPreferences,
+  SharedAppData,
+} from '@/types/settings';
 import type { Flight, TrackedFlight } from '@/types/flight';
 import type { StorageState } from '@/types/storage';
 import {
   clearAppData,
   createDefaultData,
+  mergeSharedData,
   parseAppData,
-  readLanguagePreference,
+  parseSharedData,
+  readLocalPreferences,
   readStoredAppData,
+  toSharedData,
+  writeLocalPreferences,
   writeLanguagePreference,
   writeThemePreference,
 } from '@/lib/storage';
@@ -18,8 +26,10 @@ import { createDemoFlights } from '@/lib/mock/demo';
 import {
   cloudErrorMessage,
   ensureAnonymousUser,
-  saveCloudData,
-  subscribeCloudData,
+  loadLegacyUserData,
+  loadSharedData,
+  seedSharedData,
+  subscribeSharedData,
 } from '@/lib/cloudStorage';
 import type { CloudSnapshot } from '@/lib/cloudStorage';
 import { CloudPersistence } from '@/lib/cloudPersistence';
@@ -67,15 +77,25 @@ function timeOf(value: string | undefined): number {
   return Number.isFinite(time) ? time : 0;
 }
 
-function defaultBootData(): AppData {
+function defaultBootData(preferences = readLocalPreferences()): AppData {
   const data = createDefaultData();
-  const language = readLanguagePreference();
-  return language
-    ? { ...data, settings: { ...data.settings, language } }
-    : data;
+  return {
+    ...data,
+    settings: { ...data.settings, ...preferences },
+  };
+}
+
+function newerLegacy(local: AppData | null, remote: AppData | null): AppData | null {
+  if (!local) return remote;
+  if (!remote) return local;
+  return timeOf(remote.updatedAt) > timeOf(local.updatedAt) ? remote : local;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const [preferences, setPreferences] = useState<LocalPreferences>(() =>
+    readLocalPreferences(),
+  );
+  const preferencesRef = useRef(preferences);
   const [data, setData] = useState<AppData>(() => defaultBootData());
   const [storage, setStorage] = useState<StorageState>({
     mode: 'cloud',
@@ -98,6 +118,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
+
+  useEffect(() => {
+    preferencesRef.current = preferences;
+  }, [preferences]);
 
   const getPersistence = useCallback(() => {
     if (!persistenceRef.current) {
@@ -132,11 +156,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       : 'light',
   );
 
-  const applyRemote = useCallback((remote: AppData, uid: string) => {
+  const applyRemote = useCallback((remote: SharedAppData, uid: string) => {
+    const merged = mergeSharedData(remote, preferencesRef.current);
     suppressNextSaveRef.current = true;
     lastSavedUpdatedAtRef.current = remote.updatedAt;
     hydratedRef.current = true;
-    setData(remote);
+    setData(merged);
     setStorageReady(true);
     setStorage({
       mode: 'cloud',
@@ -146,14 +171,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const initializeCloudDoc = useCallback(
+  const initializeSharedDoc = useCallback(
     async (uid: string) => {
-      const base = readStoredAppData() ?? dataRef.current;
-      const next = seedIfNeeded(base);
+      let remoteLegacy: AppData | null;
       try {
-        await saveCloudData(uid, next);
+        const raw = await loadLegacyUserData(uid);
+        remoteLegacy = raw === null ? null : parseAppData(raw);
+      } catch {
+        remoteLegacy = null;
+      }
+
+      const legacy = newerLegacy(readStoredAppData(), remoteLegacy);
+      const base = legacy ?? dataRef.current;
+      const nextPreferences: LocalPreferences = {
+        language: legacy?.settings.language ?? preferencesRef.current.language,
+        theme: legacy?.settings.theme ?? preferencesRef.current.theme,
+        includeKeyInExport:
+          legacy?.settings.includeKeyInExport ??
+          preferencesRef.current.includeKeyInExport,
+      };
+      preferencesRef.current = nextPreferences;
+      setPreferences(nextPreferences);
+      writeLocalPreferences(nextPreferences);
+
+      const next = seedIfNeeded({
+        ...base,
+        settings: { ...base.settings, ...nextPreferences },
+      });
+      const shared = toSharedData(next);
+
+      try {
+        const created = await seedSharedData(shared);
         clearAppData();
-        applyRemote(next, uid);
+        if (created) {
+          applyRemote(shared, uid);
+          return;
+        }
+
+        const existing = await loadSharedData();
+        if (!existing) throw new Error(t('set.cloud.err.generic'));
+        applyRemote(parseSharedData(existing), uid);
       } catch (error) {
         missingInitRef.current = false;
         hydratedRef.current = true;
@@ -177,13 +234,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (snapshot.data === null) {
         if (missingInitRef.current) return;
         missingInitRef.current = true;
-        await initializeCloudDoc(uid);
+        await initializeSharedDoc(uid);
         return;
       }
 
-      let remote: AppData;
+      let remote: SharedAppData;
       try {
-        remote = parseAppData(snapshot.data);
+        remote = parseSharedData(snapshot.data);
       } catch (error) {
         hydratedRef.current = true;
         setStorageReady(true);
@@ -213,10 +270,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         error: undefined,
       }));
       if (dataRef.current.updatedAt !== lastSavedUpdatedAtRef.current) {
-        getPersistence().save(dataRef.current);
+        getPersistence().save(toSharedData(dataRef.current));
       }
     },
-    [applyRemote, getPersistence, initializeCloudDoc],
+    [applyRemote, getPersistence, initializeSharedDoc],
   );
 
   const connect = useCallback(async (): Promise<{
@@ -238,10 +295,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       missingInitRef.current = false;
       const persistence = getPersistence();
-      persistence.attach(user.uid);
+      persistence.attach();
       unsubscribeRef.current?.();
-      unsubscribeRef.current = subscribeCloudData(
-        user.uid,
+      unsubscribeRef.current = subscribeSharedData(
         (snapshot) => {
           void handleSnapshot(user.uid, snapshot);
         },
@@ -261,7 +317,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         hydratedRef.current &&
         dataRef.current.updatedAt !== lastSavedUpdatedAtRef.current
       ) {
-        persistence.save(dataRef.current);
+        persistence.save(toSharedData(dataRef.current));
       }
       return { ok: true };
     } catch (error) {
@@ -298,7 +354,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (data.updatedAt === lastSavedUpdatedAtRef.current) return;
     const persistence = getPersistence();
-    if (persistence.isAttached()) persistence.save(data);
+    if (persistence.isAttached()) persistence.save(toSharedData(data));
   }, [data, getPersistence]);
 
   useEffect(() => {
@@ -357,16 +413,51 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await getPersistence().flush();
   }, [getPersistence]);
 
-  const updateSettings = useCallback((patch: Parameters<StoreContextValue['updateSettings']>[0]) => {
-    setData((prev) => {
-      if (patch.homeTimeZone && !isSupportedTimeZone(patch.homeTimeZone)) return prev;
-      return {
+  const updateSettings = useCallback(
+    (patch: Parameters<StoreContextValue['updateSettings']>[0]) => {
+      let effective = patch;
+      if (patch.homeTimeZone && !isSupportedTimeZone(patch.homeTimeZone)) {
+        const { homeTimeZone: _ignored, ...rest } = patch;
+        void _ignored;
+        effective = rest;
+      }
+
+      const localPatch: Partial<LocalPreferences> = {};
+      if (effective.language) localPatch.language = effective.language;
+      if (effective.theme) localPatch.theme = effective.theme;
+      if (typeof effective.includeKeyInExport === 'boolean') {
+        localPatch.includeKeyInExport = effective.includeKeyInExport;
+      }
+      const hasLocal = Object.keys(localPatch).length > 0;
+      const {
+        language: _language,
+        theme: _theme,
+        includeKeyInExport: _includeKeyInExport,
+        ...sharedPatch
+      } = effective;
+      void _language;
+      void _theme;
+      void _includeKeyInExport;
+      const hasShared = Object.keys(sharedPatch).length > 0;
+
+      if (hasLocal) {
+        const nextPreferences = {
+          ...preferencesRef.current,
+          ...localPatch,
+        };
+        preferencesRef.current = nextPreferences;
+        setPreferences(nextPreferences);
+        writeLocalPreferences(localPatch);
+      }
+
+      setData((prev) => ({
         ...prev,
-        settings: { ...prev.settings, ...patch, version: 1 },
-        updatedAt: new Date().toISOString(),
-      };
-    });
-  }, []);
+        settings: { ...prev.settings, ...effective, version: 1 },
+        ...(hasShared ? { updatedAt: new Date().toISOString() } : {}),
+      }));
+    },
+    [],
+  );
 
   const saveFlight = useCallback((flight: Flight) => {
     setData((prev) => {
@@ -473,6 +564,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const importData = useCallback<StoreContextValue['importData']>((preview, mode, restoreSettings) => {
+    let importedPreferences: LocalPreferences | null = null;
+    if (restoreSettings && preview.settings) {
+      importedPreferences = {
+        language: preview.settings.language,
+        theme: preview.settings.theme,
+        includeKeyInExport: preview.settings.includeKeyInExport,
+      };
+      preferencesRef.current = importedPreferences;
+      setPreferences(importedPreferences);
+      writeLocalPreferences(importedPreferences);
+    }
+
     setData((prev) => {
       let flights: TrackedFlight[];
       if (mode === 'replace') {
@@ -504,7 +607,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...prev,
         settings:
           restoreSettings && preview.settings
-            ? { ...preview.settings, version: 1 }
+            ? {
+                ...preview.settings,
+                ...(importedPreferences ?? {}),
+                version: 1,
+              }
             : prev.settings,
         flights: sortFlights(flights),
         activeFlightId,

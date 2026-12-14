@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import {
   Check,
-  Copy,
   Download,
   Eye,
   EyeOff,
@@ -97,7 +96,6 @@ export function SettingsPage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
-  const [copiedUid, setCopiedUid] = useState(false);
 
   const saveProfile = () => {
     updateSettings({
@@ -216,26 +214,6 @@ export function SettingsPage() {
       });
     } finally {
       setCloudBusy(false);
-    }
-  };
-
-  const copyUid = async () => {
-    if (!storage.uid) return;
-    try {
-      await navigator.clipboard.writeText(storage.uid);
-      setCopiedUid(true);
-      toast({
-        title: t('set.cloud.uidCopied.title'),
-        description: t('set.cloud.uidCopied.desc'),
-        variant: 'success',
-      });
-      setTimeout(() => setCopiedUid(false), 2_000);
-    } catch {
-      toast({
-        title: t('set.cloud.toast.error.title'),
-        description: t('set.err.generic'),
-        variant: 'error',
-      });
     }
   };
 
@@ -476,42 +454,15 @@ export function SettingsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                  {t('set.cloud.account')}
+                  {t('set.cloud.workspace')}
                 </p>
-                <p className="truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
-                  {storage.uid ?? '—'}
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  {t('set.cloud.workspaceName')}
                 </p>
               </div>
-              <Badge
-                variant={cloudBadgeVariant(storage.status)}
-                dot={
-                  storage.status === 'connected'
-                    ? 'bg-emerald-500'
-                    : storage.status === 'error'
-                      ? 'bg-rose-500'
-                      : 'bg-amber-500'
-                }
-              >
-                {t(CLOUD_STATUS_KEYS[storage.status])}
-              </Badge>
             </div>
 
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={copyUid}
-                disabled={!storage.uid}
-                icon={
-                  copiedUid ? (
-                    <Check className="h-3.5 w-3.5" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )
-                }
-              >
-                {copiedUid ? t('set.cloud.uidCopied') : t('set.cloud.copyUid')}
-              </Button>
               <Button
                 size="sm"
                 onClick={handleRetryCloud}
@@ -540,7 +491,7 @@ export function SettingsPage() {
 
           <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 p-3.5 dark:border-amber-900/40 dark:bg-amber-950/15">
             <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
-              {t('set.cloud.anonymousWarning')}
+              {t('set.cloud.sharedWarning')}
             </p>
           </div>
 

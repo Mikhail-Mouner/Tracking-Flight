@@ -5,26 +5,35 @@ import { FlightGlobe } from '@/components/flight/FlightGlobe';
 import { emiratesLeg } from '@/test/fixtures';
 import type { Flight } from '@/types/flight';
 
-vi.mock('@/lib/cloudStorage', () => ({
-  ensureAnonymousUser: async () => ({ uid: 'test-user' }),
-  subscribeCloudData: (
-    _uid: string,
-    onData: (snapshot: {
-      data: unknown;
-      fromCache: boolean;
-      hasPendingWrites: boolean;
-    }) => void,
-  ) => {
-    queueMicrotask(() =>
-      onData({ data: null, fromCache: false, hasPendingWrites: false }),
-    );
-    return () => undefined;
-  },
-  saveCloudData: async () => undefined,
-  deleteCloudData: async () => undefined,
-  cloudErrorMessage: (error: unknown) =>
-    error instanceof Error ? error.message : 'Cloud error',
-}));
+vi.mock('@/lib/cloudStorage', () => {
+  const state = { data: null as unknown };
+  return {
+    ensureAnonymousUser: async () => ({ uid: 'test-user' }),
+    subscribeSharedData: (
+      onData: (snapshot: {
+        data: unknown;
+        fromCache: boolean;
+        hasPendingWrites: boolean;
+      }) => void,
+    ) => {
+      queueMicrotask(() =>
+        onData({ data: state.data, fromCache: false, hasPendingWrites: false }),
+      );
+      return () => undefined;
+    },
+    seedSharedData: async (data: unknown) => {
+      state.data = data;
+      return true;
+    },
+    saveSharedData: async (data: unknown) => {
+      state.data = data;
+    },
+    loadSharedData: async () => state.data,
+    loadLegacyUserData: async () => null,
+    cloudErrorMessage: (error: unknown) =>
+      error instanceof Error ? error.message : 'Cloud error',
+  };
+});
 
 const flight = emiratesLeg({
   number: 'EK201',

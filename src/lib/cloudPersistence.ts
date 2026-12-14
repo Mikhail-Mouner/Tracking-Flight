@@ -1,5 +1,5 @@
-import type { AppData } from '@/types/settings';
-import { cloudErrorMessage, saveCloudData } from '@/lib/cloudStorage';
+import type { SharedAppData } from '@/types/settings';
+import { cloudErrorMessage, saveSharedData } from '@/lib/cloudStorage';
 
 export type CloudPersistenceEvent =
   | { state: 'saving' }
@@ -9,43 +9,43 @@ export type CloudPersistenceEvent =
 export interface CloudPersistenceOptions {
   delay?: number;
   onEvent?: (event: CloudPersistenceEvent) => void;
-  save?: (uid: string, data: AppData) => Promise<void>;
+  save?: (data: SharedAppData) => Promise<void>;
 }
 
 export class CloudPersistence {
-  private uid: string | null = null;
-  private latest: AppData | null = null;
+  private attached = false;
+  private latest: SharedAppData | null = null;
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private chain: Promise<void> = Promise.resolve();
   private readonly delay: number;
   private readonly onEvent?: (event: CloudPersistenceEvent) => void;
-  private readonly saveFn: (uid: string, data: AppData) => Promise<void>;
+  private readonly saveFn: (data: SharedAppData) => Promise<void>;
 
   constructor(options: CloudPersistenceOptions = {}) {
     this.delay = options.delay ?? 500;
     this.onEvent = options.onEvent;
-    this.saveFn = options.save ?? saveCloudData;
+    this.saveFn = options.save ?? saveSharedData;
   }
 
-  attach(uid: string): void {
+  attach(): void {
     this.clearTimer();
-    this.uid = uid;
+    this.attached = true;
   }
 
   detach(): void {
     this.clearTimer();
-    this.uid = null;
+    this.attached = false;
     this.latest = null;
     this.dirty = false;
   }
 
   isAttached(): boolean {
-    return this.uid !== null;
+    return this.attached;
   }
 
-  save(data: AppData): void {
-    if (!this.uid) return;
+  save(data: SharedAppData): void {
+    if (!this.attached) return;
     this.latest = data;
     this.dirty = true;
     this.clearTimer();
@@ -58,14 +58,13 @@ export class CloudPersistence {
   flush(): Promise<void> {
     this.clearTimer();
     const run = async () => {
-      while (this.dirty && this.uid) {
-        const uid = this.uid;
+      while (this.dirty && this.attached) {
         const data = this.latest;
         if (!data) break;
         this.dirty = false;
         this.onEvent?.({ state: 'saving' });
         try {
-          await this.saveFn(uid, data);
+          await this.saveFn(data);
           this.onEvent?.({ state: 'saved', updatedAt: data.updatedAt });
         } catch (error) {
           this.onEvent?.({
