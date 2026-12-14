@@ -17,7 +17,9 @@ Decisions locked in:
 - `useI18n()` hook added; `motion` + Noto Sans Arabic installed; `MotionConfig`
   and Arabic font wired in `main.tsx`/`index.css`/`index.html`.
 - Language switcher UI, page/component/lib translation, UI `aria-label`s, RTL
-  polish, and motion/animations are done. Remaining: Phase 5 verification/docs.
+  polish, and motion/animations are done. Phase 5 automated verification and
+  docs are complete; a manual en/ar × light/dark browser pass is the only
+  remaining human check.
 
 ---
 
@@ -78,11 +80,15 @@ Decisions locked in:
 - Toast enter/exit, floating logo & empty-state icons. ✅
 - All gated by `MotionConfig` / `useReducedMotion`. ✅
 
-## Phase 5 — Verification & docs
+## Phase 5 — Verification & docs ✅
 
-- `npm run typecheck`, `npm run lint`, `npm run test:run`; add i18n + RTL tests.
-- Manual pass in en/ar × light/dark.
-- Update README (language + motion).
+- `npm run typecheck`, `npm run lint`, `npm run test:run` all pass (56 tests). ✅
+- Added `src/lib/i18n.test.ts` (language metadata, direction, translation,
+  interpolation, fallback, months, progress labels) and
+  `src/hooks/useI18n.test.tsx` (default en/ltr, ar/rtl switch + document sync,
+  unsupported-language fallback). ✅
+- README updated with language (EN/AR, RTL) and motion features. ✅
+- Manual pass in en/ar × light/dark — human follow-up.
 
 ---
 

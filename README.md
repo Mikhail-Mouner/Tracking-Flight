@@ -14,8 +14,14 @@ view. Built with React, TypeScript, and Vite.
   deterministic demo data.
 - **Flight history** — review logged flights and monthly totals.
 - **Crew view** — contact windows and layover details to share with family.
-- **Settings** — name, base/time zone preferences, demo mode, API key, and
-  JSON export/import of your data.
+- **Settings** — name, base/time zone preferences, language, demo mode, API key,
+  and JSON export/import of your data.
+- **Bilingual (English / العربية)** — switch language from the top bar or
+  Settings; the full UI, toasts, and library messages are translated, and the
+  layout flips to right-to-left (RTL) for Arabic.
+- **Motion** — page transitions, staggered card entrances, an animated
+  traveling plane on route lines, and count-up stats, all respecting the
+  user's reduced-motion preference.
 - Data is stored locally in the browser (`localStorage`); nothing is sent to a
   server except optional live lookups.
 
@@ -26,6 +32,7 @@ view. Built with React, TypeScript, and Vite.
 - Vite 8
 - Tailwind CSS 4
 - date-fns / date-fns-tz
+- motion (animations) + Noto Sans Arabic (Arabic typography)
 - Vitest + Testing Library
 - AeroDataBox (RapidAPI) for optional live flight data
 
