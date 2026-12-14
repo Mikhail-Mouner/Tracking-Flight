@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { HomeClock } from '@/components/layout/HomeClock';
+import { LanguageToggle } from '@/components/layout/LanguageToggle';
 import { Logo } from '@/components/layout/Logo';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { navTitleForPath } from '@/components/layout/nav';
@@ -35,6 +36,7 @@ export function Topbar() {
 
         <div className="ml-auto flex items-center gap-2">
           <HomeClock className="hidden sm:flex" />
+          <LanguageToggle />
           <ThemeToggle />
           <Link
             to="/settings"

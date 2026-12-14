@@ -22,7 +22,7 @@ Decisions locked in:
 
 ---
 
-## Phase 0 — Foundations & dependencies
+## Phase 0 — Foundations & dependencies ✅
 
 - Install `motion` and `@fontsource-variable/noto-sans-arabic`.
 - `main.tsx`: import the Arabic font; wrap app in `<MotionConfig reducedMotion="user">`.
@@ -34,7 +34,7 @@ Decisions locked in:
   (like the existing theme script).
 - Verify baseline: `npm run typecheck && npm run lint && npm run test:run`.
 
-## Phase 1 — Language switch core
+## Phase 1 — Language switch core ✅
 
 - Add a **Language** card to `SettingsPage` with an EN/العربية segmented control
   (`LANGUAGES`, `updateSettings({ language })`; `set.language.*` keys exist).

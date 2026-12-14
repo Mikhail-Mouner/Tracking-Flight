@@ -31,6 +31,8 @@ import { Switch } from '@/components/ui/Switch';
 import { TimeZoneCombobox, timeZoneLabel } from '@/components/ui/TimeZoneCombobox';
 import { useToast } from '@/components/ui/Toast';
 import { useFlights, useSettings } from '@/hooks/useStore';
+import { useI18n } from '@/hooks/useI18n';
+import { LANGUAGES } from '@/lib/i18n';
 import {
   buildExportEnvelope,
   downloadJson,
@@ -53,6 +55,7 @@ function errorMessage(error: unknown): string {
 
 export function SettingsPage() {
   const { settings, updateSettings } = useSettings();
+  const { t } = useI18n();
   const { flights, activeFlightId, clearFlights, loadDemoData, importData } = useFlights();
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -261,6 +264,42 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>{t('set.language.title')}</CardTitle>
+            <CardDescription>{t('set.language.desc')}</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-2 sm:max-w-md sm:grid-cols-2">
+            {LANGUAGES.map((option) => {
+              const active = settings.language === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => updateSettings({ language: option.value })}
+                  aria-pressed={active}
+                  className={cn(
+                    'flex items-center justify-center gap-2 rounded-xl border p-3 text-sm font-semibold transition',
+                    active
+                      ? 'border-ek-red/50 bg-ek-red/5 text-ek-red dark:border-ek-gold/50 dark:bg-ek-gold/10 dark:text-ek-gold'
+                      : 'border-sand-200 bg-white/60 text-slate-600 hover:border-slate-300 hover:bg-sand-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.06]',
+                  )}
+                >
+                  <span>{option.label}</span>
+                  {active ? <Check className="h-3.5 w-3.5" /> : null}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            {t('set.language.hint')}
+          </p>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

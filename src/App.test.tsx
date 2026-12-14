@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '@/App';
@@ -45,5 +45,27 @@ describe('app routes', () => {
     expect(
       screen.getByRole('heading', { name: /this gate doesn't exist/i }),
     ).toBeInTheDocument();
+  });
+
+  it('switches to Arabic from settings and persists the choice', async () => {
+    renderApp('/settings');
+    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+
+    await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
+    expect(document.documentElement.lang).toBe('ar');
+    expect(screen.getByText('اللغة')).toBeInTheDocument();
+
+    await waitFor(() => {
+      const raw = JSON.parse(localStorage.getItem('ekflight.data.v1') ?? '{}');
+      expect(raw.settings.language).toBe('ar');
+    });
+  });
+
+  it('toggles the interface language from the top bar', async () => {
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language' }));
+
+    await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
+    expect(document.documentElement.lang).toBe('ar');
   });
 });
