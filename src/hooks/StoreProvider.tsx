@@ -8,6 +8,7 @@ import {
   writeThemePreference,
 } from '@/lib/storage';
 import { isSupportedTimeZone } from '@/lib/datetime';
+import { setI18nLanguage, dirFor, DEFAULT_LANGUAGE } from '@/lib/i18n';
 import { createDemoFlights } from '@/lib/mock/demo';
 import { StoreContext } from '@/hooks/store-context';
 import type { StoreContextValue } from '@/hooks/store-context';
@@ -49,6 +50,9 @@ function initialData(): AppData {
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(initialData);
+
+  setI18nLanguage(data.settings.language ?? DEFAULT_LANGUAGE);
+
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
     typeof document !== 'undefined' &&
     document.documentElement.classList.contains('dark')
@@ -59,6 +63,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveAppData(data);
   }, [data]);
+
+  useEffect(() => {
+    const language = data.settings.language ?? DEFAULT_LANGUAGE;
+    setI18nLanguage(language);
+    document.documentElement.lang = language;
+    document.documentElement.dir = dirFor(language);
+  }, [data.settings.language]);
 
   useEffect(() => {
     const preference = data.settings.theme;

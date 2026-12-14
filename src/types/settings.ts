@@ -1,4 +1,5 @@
 import type { TrackedFlight } from './flight';
+import type { Language } from '@/lib/i18n';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -6,6 +7,7 @@ export interface Settings {
   version: 1;
   homeTimeZone: string;
   theme: ThemePreference;
+  language: Language;
   displayName?: string;
   crewName?: string;
   demoMode: boolean;

@@ -12,6 +12,7 @@ export function defaultSettings(): Settings {
     version: 1,
     homeTimeZone: deviceTimeZone() || 'UTC',
     theme: 'system',
+    language: 'en',
     demoMode: true,
     includeKeyInExport: false,
   };

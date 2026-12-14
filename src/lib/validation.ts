@@ -1,6 +1,7 @@
 import type { Airport, FlightStatusKey, TimeSet, TrackedFlight } from '@/types/flight';
 import type { ImportPreview, Settings, ThemePreference } from '@/types/settings';
 import { deviceTimeZone, isSupportedTimeZone, toDate } from '@/lib/datetime';
+import { DEFAULT_LANGUAGE, isLanguage } from '@/lib/i18n';
 
 const STATUS_KEYS: FlightStatusKey[] = [
   'scheduled',
@@ -148,6 +149,7 @@ export function sanitizeSettings(value: unknown): Settings | null {
     homeTimeZone:
       homeTimeZone && isSupportedTimeZone(homeTimeZone) ? homeTimeZone : deviceTimeZone(),
     theme,
+    language: isLanguage(value.language) ? value.language : DEFAULT_LANGUAGE,
     demoMode: asBoolean(value.demoMode) ?? true,
     includeKeyInExport: asBoolean(value.includeKeyInExport) ?? false,
     ...(asString(value.displayName) ? { displayName: asString(value.displayName) } : {}),

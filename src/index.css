@@ -4,6 +4,7 @@
 
 @theme {
   --font-sans: "Manrope Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-arabic: "Noto Sans Arabic Variable", "Manrope Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
   --color-ek-red: #c8102e;
   --color-ek-red-600: #ad0e28;
@@ -23,6 +24,9 @@
   --animate-slide-in-right: slide-in-right 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-slide-up: slide-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-glow: glow 2.4s ease-in-out infinite;
+  --animate-pulse-ring: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 @keyframes fade-in {
@@ -50,6 +54,22 @@
   to { background-position: 400px 0; }
 }
 
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes glow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.45); }
+  70% { box-shadow: 0 0 0 6px rgb(16 185 129 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0); }
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
@@ -59,6 +79,10 @@
   body {
     @apply bg-sand-100 font-sans text-slate-800 antialiased dark:bg-ink-950 dark:text-slate-100;
     font-feature-settings: "ss01" on, "cv11" on;
+  }
+
+  :root[lang="ar"] body {
+    font-family: var(--font-arabic);
   }
 
   ::selection {

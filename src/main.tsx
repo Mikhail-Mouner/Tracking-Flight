@@ -1,7 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 import '@fontsource-variable/manrope';
+import '@fontsource-variable/noto-sans-arabic';
 import '@/index.css';
 import { App } from '@/App';
 import { StoreProvider } from '@/hooks/StoreProvider';
@@ -12,12 +14,14 @@ if (!container) throw new Error('Root element not found');
 
 createRoot(container).render(
   <StrictMode>
-    <StoreProvider>
-      <ToastProvider>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </ToastProvider>
-    </StoreProvider>
+    <MotionConfig reducedMotion="user">
+      <StoreProvider>
+        <ToastProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ToastProvider>
+      </StoreProvider>
+    </MotionConfig>
   </StrictMode>,
 );
