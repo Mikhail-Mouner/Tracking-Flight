@@ -360,7 +360,7 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="hidden">
         <CardHeader>
           <div>
             <CardTitle>{t('set.live.title')}</CardTitle>
@@ -430,7 +430,7 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="hidden">
         <CardHeader>
           <div>
             <CardTitle>{t('set.cloud.title')}</CardTitle>
@@ -501,9 +501,9 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="hidden">
         <CardHeader>
-          <div>
+          <span>
             <CardTitle>{t('set.backup.title')}</CardTitle>
             <CardDescription>
               {t(
@@ -513,7 +513,7 @@ export function SettingsPage() {
                 { count: flights.length },
               )}
             </CardDescription>
-          </div>
+          </span>
           <Button
             variant="secondary"
             size="sm"
