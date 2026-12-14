@@ -10,6 +10,10 @@ view. Built with React, TypeScript, and Vite.
 
 - **Dashboard** — at-a-glance view of the active rotation, next flight, dual
   time zones (home and base), progress, and monthly hours.
+- **Rotating route globe** — the active flight drawn on an interactive dotted
+  Earth with departure/arrival markers, a great-circle arc, and a plane that
+  advances with real progress. Drag (or use arrow keys) to spin it; it
+  auto-rotates and pauses on hover, with reduced-motion support.
 - **Track a flight** — look up a flight by number and date, with live or
   deterministic demo data.
 - **Flight history** — review logged flights and monthly totals.
@@ -33,6 +37,7 @@ view. Built with React, TypeScript, and Vite.
 - Tailwind CSS 4
 - date-fns / date-fns-tz
 - motion (animations) + Noto Sans Arabic (Arabic typography)
+- cobe (interactive WebGL globe)
 - Vitest + Testing Library
 - AeroDataBox (RapidAPI) for optional live flight data
 

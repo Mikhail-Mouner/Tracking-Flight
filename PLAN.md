@@ -90,6 +90,20 @@ Decisions locked in:
 - README updated with language (EN/AR, RTL) and motion features. ✅
 - Manual pass in en/ar × light/dark — human follow-up.
 
+## Phase 6 — Interactive route globe ✅
+
+- Added `cobe` and `src/lib/airportCoordinates.ts` (static coordinates for all
+  130 bundled airports, generated from the mwgg/Airports dataset).
+- Added `src/lib/geo.ts` (airport lookup, great-circle slerp, route
+  orientation) and `src/lib/globeScene.ts` (theme palette, markers, arcs).
+- Added `src/components/flight/FlightGlobe.tsx`: theme-aware dotted Earth,
+  departure/arrival/plane markers, full + flown great-circle arcs, auto-rotate,
+  drag/inertia rotation, arrow-key rotation, pause/play, reduced-motion
+  support, and a CSS fallback when WebGL is unavailable.
+- Dashboard renders the globe full-width under the stats card; EN/AR keys added.
+- Tests: `geo.test.ts`, `globeScene.test.ts`, `FlightGlobe.test.tsx`, plus an
+  App dashboard assertion.
+
 ---
 
 ## Affected files (overview)
@@ -99,5 +113,6 @@ Decisions locked in:
 - Pages: `src/pages/{Dashboard,Track,History,CrewView,Settings}Page.tsx`
 - UI: `src/components/ui/{Dialog,Drawer,Toast,Select,Input,Switch,TimeZoneCombobox,EmptyState,Stat}.tsx`
 - Layout: `src/components/layout/{AppShell,Topbar,Sidebar,MobileNav,Logo}.tsx`
-- Flight: `src/components/flight/{RouteLine,FlightProgress,FlightHero}.tsx`
+- Flight: `src/components/flight/{RouteLine,FlightProgress,FlightHero,FlightGlobe}.tsx`
+- Globe: `src/lib/{airportCoordinates,geo,globeScene}.ts`, tests
 - Lib: `src/lib/api/{index,errors}.ts`, tests

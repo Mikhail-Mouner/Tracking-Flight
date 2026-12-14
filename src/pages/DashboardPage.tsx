@@ -25,6 +25,7 @@ import { Stat } from '@/components/ui/Stat';
 import { StaggerGroup, StaggerItem } from '@/components/ui/Stagger';
 import { DayOffsetBadge } from '@/components/flight/DayOffsetBadge';
 import { DualTimeCard } from '@/components/flight/DualTimeCard';
+import { FlightGlobe } from '@/components/flight/FlightGlobe';
 import { FlightHero } from '@/components/flight/FlightHero';
 import { FlightProgress } from '@/components/flight/FlightProgress';
 import { RouteLine } from '@/components/flight/RouteLine';
@@ -314,6 +315,8 @@ export function DashboardPage() {
           </StaggerGroup>
         </CardContent>
       </Card>
+
+      <FlightGlobe flight={focusFlight} />
 
       {flights.length === 0 || !focusFlight ? (
         <EmptyState

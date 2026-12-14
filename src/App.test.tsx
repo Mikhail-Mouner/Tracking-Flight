@@ -27,6 +27,9 @@ describe('app routes', () => {
     expect(
       screen.getByRole('heading', { name: /flight in focus/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /route on the globe/i }),
+    ).toBeInTheDocument();
     expect(screen.getAllByText('EK201').length).toBeGreaterThan(0);
   });
 
