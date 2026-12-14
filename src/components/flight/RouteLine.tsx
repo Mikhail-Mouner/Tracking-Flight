@@ -45,13 +45,13 @@ export function RouteLine({
         />
         <span
           className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+            'flex h-8 w-8 shrink-0 animate-float items-center justify-center rounded-full',
             onDark
               ? 'bg-white/15 text-white ring-1 ring-white/20'
               : 'bg-ek-red/10 text-ek-red dark:bg-ek-gold/15 dark:text-ek-gold',
           )}
         >
-          <Plane className="h-4 w-4 rotate-45" />
+          <Plane className="h-4 w-4 rotate-45 rtl:-rotate-45" />
         </span>
         <span
           className={cn(
@@ -61,7 +61,7 @@ export function RouteLine({
         />
       </div>
 
-      <div className="min-w-0 text-right">
+      <div className="min-w-0 text-end">
         <div
           className={cn(
             'text-2xl font-extrabold tracking-tight sm:text-3xl',

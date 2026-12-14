@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronRight,
   History,
@@ -25,6 +26,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Stat } from '@/components/ui/Stat';
+import { StaggerGroup, StaggerItem } from '@/components/ui/Stagger';
 import { useToast } from '@/components/ui/Toast';
 import { DayOffsetBadge } from '@/components/flight/DayOffsetBadge';
 import { FlightHero } from '@/components/flight/FlightHero';
@@ -33,6 +35,7 @@ import { StatusBadge } from '@/components/flight/StatusBadge';
 import { TelemetryGrid } from '@/components/flight/TelemetryGrid';
 import { TimesBreakdown } from '@/components/flight/TimesBreakdown';
 import { useFlights, useSettings } from '@/hooks/useStore';
+import { useI18n } from '@/hooks/useI18n';
 import { useNow } from '@/hooks/useNow';
 import {
   availableMonths,
@@ -56,11 +59,11 @@ import { STATUS_META } from '@/lib/status';
 type StatusFilter = 'all' | FlightStatusKey;
 type SortKey = 'newest' | 'oldest' | 'longest';
 
-const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: 'all', label: 'All statuses' },
+const STATUS_OPTIONS: { value: StatusFilter; labelKey: string }[] = [
+  { value: 'all', labelKey: 'hist.allStatuses' },
   ...(Object.keys(STATUS_META) as FlightStatusKey[]).map((key) => ({
     value: key as StatusFilter,
-    label: STATUS_META[key].label,
+    labelKey: `status.${key}`,
   })),
 ];
 
@@ -83,6 +86,7 @@ function FlightDateBlock({ flight }: { flight: TrackedFlight }) {
 }
 
 export function HistoryPage() {
+  const { t } = useI18n();
   const { settings } = useSettings();
   const { flights, activeFlightId, deleteFlight, setActiveFlight, updateNote, loadDemoData } =
     useFlights();
@@ -149,15 +153,19 @@ export function HistoryPage() {
   const handleSaveNote = () => {
     if (!selected) return;
     updateNote(selected.id, note);
-    toast({ title: 'Note saved', description: `Added to ${selected.number}.`, variant: 'success' });
+    toast({
+      title: t('hist.noteSaved.title'),
+      description: t('hist.noteSaved.desc', { number: selected.number }),
+      variant: 'success',
+    });
   };
 
   const handleSetActive = () => {
     if (!selected) return;
     setActiveFlight(selected.id);
     toast({
-      title: `${selected.number} is now in focus`,
-      description: 'The dashboard and sidebar will show this flight.',
+      title: t('hist.focusSet.title', { number: selected.number }),
+      description: t('hist.focusSet.desc'),
       variant: 'success',
     });
   };
@@ -166,8 +174,8 @@ export function HistoryPage() {
     if (!deleteTarget) return;
     deleteFlight(deleteTarget.id);
     toast({
-      title: `${deleteTarget.number} removed`,
-      description: 'The flight is no longer on your board.',
+      title: t('hist.removed.title', { number: deleteTarget.number }),
+      description: t('hist.removed.desc'),
       variant: 'info',
     });
     setDeleteTarget(null);
@@ -179,12 +187,12 @@ export function HistoryPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Flight log"
-        title="Flight history"
-        description="Monthly block hours, saved legs, and notes — everything you have tracked."
+        eyebrow={t('hist.eyebrow')}
+        title={t('hist.title')}
+        description={t('hist.description')}
         actions={
           <Link to="/track" className={buttonStyles({ size: 'sm' })}>
-            <Search className="h-3.5 w-3.5" /> Track a flight
+            <Search className="h-3.5 w-3.5" /> {t('common.trackFlight')}
           </Link>
         }
       />
@@ -192,13 +200,13 @@ export function HistoryPage() {
       {flights.length === 0 ? (
         <EmptyState
           icon={History}
-          title="No saved flights yet"
-          description="Tracked flights land here so you can count monthly hours, review routes, and keep notes for the family."
+          title={t('hist.empty.title')}
+          description={t('hist.empty.desc')}
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button onClick={loadDemoData}>Load demo flights</Button>
+              <Button onClick={loadDemoData}>{t('common.loadDemoFlights')}</Button>
               <Link to="/track" className={buttonStyles({ variant: 'secondary' })}>
-                Track a flight
+                {t('common.trackFlight')}
               </Link>
             </div>
           }
@@ -210,12 +218,16 @@ export function HistoryPage() {
               <div>
                 <CardTitle>{summary.label}</CardTitle>
                 <CardDescription>
-                  {summary.flightCount} tracked leg{summary.flightCount === 1 ? '' : 's'} this
-                  month
+                  {t(
+                    summary.flightCount === 1
+                      ? 'hist.trackedLegs.one'
+                      : 'hist.trackedLegs.other',
+                    { count: summary.flightCount },
+                  )}
                 </CardDescription>
               </div>
               <Select
-                aria-label="Choose month"
+                aria-label={t('hist.chooseMonth')}
                 value={effectiveMonth}
                 onChange={(event) => setMonth(event.target.value)}
                 className="h-9 w-44 text-xs"
@@ -228,12 +240,33 @@ export function HistoryPage() {
               </Select>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Stat label="Flights" value={summary.flightCount} hint="Saved legs" />
-                <Stat label="Block hours" value={formatDuration(summary.totalMinutes)} />
-                <Stat label="Average leg" value={formatDuration(summary.averageMinutes)} />
-                <Stat label="Longest leg" value={formatDuration(summary.longestMinutes)} />
-              </div>
+              <StaggerGroup className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <StaggerItem>
+                  <Stat
+                    label={t('hist.stat.flights')}
+                    value={summary.flightCount}
+                    hint={t('hist.stat.savedLegs')}
+                  />
+                </StaggerItem>
+                <StaggerItem>
+                  <Stat
+                    label={t('dash.blockHours')}
+                    value={formatDuration(summary.totalMinutes)}
+                  />
+                </StaggerItem>
+                <StaggerItem>
+                  <Stat
+                    label={t('dash.averageLeg')}
+                    value={formatDuration(summary.averageMinutes)}
+                  />
+                </StaggerItem>
+                <StaggerItem>
+                  <Stat
+                    label={t('dash.longestLeg')}
+                    value={formatDuration(summary.longestMinutes)}
+                  />
+                </StaggerItem>
+              </StaggerGroup>
             </CardContent>
           </Card>
 
@@ -241,39 +274,43 @@ export function HistoryPage() {
             <CardContent className="pt-5 sm:pt-6">
               <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]">
                 <Input
-                  placeholder="Search flight, route, or city"
+                  placeholder={t('hist.searchPlaceholder')}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   icon={<Search className="h-4 w-4" />}
-                  aria-label="Search flights"
+                  aria-label={t('hist.searchAria')}
                   className="h-10"
                 />
                 <Select
-                  aria-label="Filter by status"
+                  aria-label={t('hist.filterStatus')}
                   value={statusFilter}
                   onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
                   className="h-10"
                 >
                   {STATUS_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
-                      {option.label}
+                      {t(option.labelKey)}
                     </option>
                   ))}
                 </Select>
                 <Select
-                  aria-label="Sort flights"
+                  aria-label={t('hist.sortAria')}
                   value={sort}
                   onChange={(event) => setSort(event.target.value as SortKey)}
                   className="h-10"
                 >
-                  <option value="newest">Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                  <option value="longest">Longest first</option>
+                  <option value="newest">{t('hist.sort.newest')}</option>
+                  <option value="oldest">{t('hist.sort.oldest')}</option>
+                  <option value="longest">{t('hist.sort.longest')}</option>
                 </Select>
               </div>
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                 <span>
-                  Showing {filtered.length} of {summary.flightCount} in {summary.label}
+                  {t('hist.showing', {
+                    shown: filtered.length,
+                    total: summary.flightCount,
+                    month: summary.label,
+                  })}
                 </span>
                 {filtersActive ? (
                   <button
@@ -285,7 +322,7 @@ export function HistoryPage() {
                     }}
                     className="font-semibold text-ek-red hover:underline dark:text-ek-gold"
                   >
-                    Clear filters
+                    {t('hist.clearFilters')}
                   </button>
                 ) : null}
               </div>
@@ -295,43 +332,49 @@ export function HistoryPage() {
           {summary.flightCount === 0 ? (
             <EmptyState
               icon={History}
-              title={`Nothing saved in ${summary.label}`}
-              description="Track a flight for this month or switch to another month in the selector."
+              title={t('hist.emptyMonth.title', { month: summary.label })}
+              description={t('hist.emptyMonth.desc')}
               action={
                 <Link to="/track" className={buttonStyles({ size: 'sm' })}>
-                  Track a flight
+                  {t('common.trackFlight')}
                 </Link>
               }
             />
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={Search}
-              title="No flights match"
-              description="Try a different search, status, or sort."
+              title={t('hist.noMatch.title')}
+              description={t('hist.noMatch.desc')}
             />
           ) : (
             <Card>
               <div className="hidden md:block">
                 <div className="grid grid-cols-[6.5rem_minmax(0,1fr)_10rem_7rem_5rem_1.25rem] items-center gap-3 border-b border-sand-200 px-5 py-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:border-white/5">
-                  <span>Date</span>
-                  <span>Flight</span>
-                  <span>Local times</span>
-                  <span>Status</span>
-                  <span>Block</span>
-                  <span className="sr-only">Open</span>
+                  <span>{t('hist.col.date')}</span>
+                  <span>{t('hist.col.flight')}</span>
+                  <span>{t('hist.col.times')}</span>
+                  <span>{t('hist.col.status')}</span>
+                  <span>{t('hist.col.block')}</span>
+                  <span className="sr-only">{t('common.open')}</span>
                 </div>
                 <div className="divide-y divide-sand-200 dark:divide-white/5">
-                  {filtered.map((flight) => {
-                    const depZone = flight.departure.airport.timeZone;
-                    const arrZone = flight.arrival.airport.timeZone;
-                    const dep = flight.departure.times.scheduledUtc;
-                    const arr = flight.arrival.times.scheduledUtc;
-                    return (
-                      <button
-                        key={flight.id}
-                        type="button"
-                        onClick={() => openFlight(flight)}
-                        className="grid w-full grid-cols-[6.5rem_minmax(0,1fr)_10rem_7rem_5rem_1.25rem] items-center gap-3 px-5 py-3 text-left transition hover:bg-sand-50/80 dark:hover:bg-white/[0.03]"
+                  <AnimatePresence initial={false}>
+                    {filtered.map((flight) => {
+                      const depZone = flight.departure.airport.timeZone;
+                      const arrZone = flight.arrival.airport.timeZone;
+                      const dep = flight.departure.times.scheduledUtc;
+                      const arr = flight.arrival.times.scheduledUtc;
+                      return (
+                        <motion.button
+                          layout
+                          key={flight.id}
+                          type="button"
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -6 }}
+                          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                          onClick={() => openFlight(flight)}
+                          className="grid w-full grid-cols-[6.5rem_minmax(0,1fr)_10rem_7rem_5rem_1.25rem] items-center gap-3 px-5 py-3 text-start transition hover:bg-sand-50/80 dark:hover:bg-white/[0.03]"
                       >
                         <FlightDateBlock flight={flight} />
                         <div className="min-w-0">
@@ -343,7 +386,7 @@ export function HistoryPage() {
                               {routeLabel(flight)}
                             </span>
                             {flight.id === activeFlightId ? (
-                              <Badge variant="red">In focus</Badge>
+                              <Badge variant="red">{t('hist.inFocus')}</Badge>
                             ) : null}
                             {flight.note ? (
                               <NotebookPen className="h-3 w-3 text-ek-gold" />
@@ -376,23 +419,30 @@ export function HistoryPage() {
                           {formatDuration(flightDurationMinutes(flight))}
                         </span>
                         <ChevronRight className="h-4 w-4 text-slate-300 dark:text-slate-600" />
-                      </button>
-                    );
-                  })}
+                        </motion.button>
+                      );
+                    })}
+                  </AnimatePresence>
                 </div>
               </div>
 
               <div className="divide-y divide-sand-200 dark:divide-white/5 md:hidden">
-                {filtered.map((flight) => {
-                  const depZone = flight.departure.airport.timeZone;
-                  const arrZone = flight.arrival.airport.timeZone;
-                  return (
-                    <button
-                      key={flight.id}
-                      type="button"
-                      onClick={() => openFlight(flight)}
-                      className="flex w-full items-start gap-3 p-4 text-left transition hover:bg-sand-50/80 dark:hover:bg-white/[0.03]"
-                    >
+                <AnimatePresence initial={false}>
+                  {filtered.map((flight) => {
+                    const depZone = flight.departure.airport.timeZone;
+                    const arrZone = flight.arrival.airport.timeZone;
+                    return (
+                      <motion.button
+                        layout
+                        key={flight.id}
+                        type="button"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        onClick={() => openFlight(flight)}
+                        className="flex w-full items-start gap-3 p-4 text-start transition hover:bg-sand-50/80 dark:hover:bg-white/[0.03]"
+                      >
                       <FlightDateBlock flight={flight} />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2">
@@ -423,9 +473,10 @@ export function HistoryPage() {
                         </div>
                       </div>
                       <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-slate-300 dark:text-slate-600" />
-                    </button>
-                  );
-                })}
+                      </motion.button>
+                    );
+                  })}
+                </AnimatePresence>
               </div>
             </Card>
           )}
@@ -435,7 +486,7 @@ export function HistoryPage() {
       <Drawer
         open={Boolean(selected)}
         onClose={() => setSelectedId(null)}
-        title={selected ? `${selected.number} details` : 'Flight details'}
+        title={selected ? t('hist.detailsTitle', { number: selected.number }) : t('hist.details')}
         description={
           selected
             ? `${routeLabel(selected)} · ${formatDateLong(
@@ -456,17 +507,17 @@ export function HistoryPage() {
                 }}
                 icon={<Trash2 className="h-3.5 w-3.5" />}
               >
-                Delete
+                {t('common.delete')}
               </Button>
               <div className="flex flex-wrap gap-2">
                 <Link
                   to="/crew-view"
                   className={buttonStyles({ variant: 'secondary', size: 'sm' })}
                 >
-                  <Users className="h-3.5 w-3.5" /> Crew view
+                  <Users className="h-3.5 w-3.5" /> {t('common.crewView')}
                 </Link>
                 <Button size="sm" onClick={handleSetActive}>
-                  Set as focus flight
+                  {t('hist.setFocus')}
                 </Button>
               </div>
             </div>
@@ -480,35 +531,37 @@ export function HistoryPage() {
 
             <section>
               <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Times
+                {t('hist.times')}
               </h3>
               <TimesBreakdown flight={selected} />
             </section>
 
             <section>
               <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Details
+                {t('hist.detailsSection')}
               </h3>
               <TelemetryGrid flight={selected} />
             </section>
 
             <section>
               <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                <NotebookPen className="h-3.5 w-3.5" /> Family note
+                <NotebookPen className="h-3.5 w-3.5" /> {t('hist.note')}
               </h3>
               <textarea
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 rows={3}
-                placeholder="Layover plans, hotel details, or a note for the family…"
+                placeholder={t('hist.notePlaceholder')}
                 className="w-full rounded-xl border border-sand-300 bg-white/80 px-3.5 py-2.5 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 focus:border-ek-red focus:outline-none focus:ring-2 focus:ring-ek-red/20 dark:border-slate-700 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-ek-gold dark:focus:ring-ek-gold/20"
               />
               <div className="mt-2 flex items-center justify-between gap-2">
                 <p className="text-[10px] text-slate-400">
-                  Saved locally · {formatDateShort(selected.savedAt, settings.homeTimeZone)}
+                  {t('hist.savedLocally', {
+                    date: formatDateShort(selected.savedAt, settings.homeTimeZone),
+                  })}
                 </p>
                 <Button size="sm" variant="secondary" onClick={handleSaveNote}>
-                  Save note
+                  {t('hist.saveNote')}
                 </Button>
               </div>
             </section>
@@ -519,29 +572,32 @@ export function HistoryPage() {
       <Dialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Delete this flight?"
+        title={t('hist.deleteTitle')}
         description={
           deleteTarget
-            ? `${deleteTarget.number} on ${formatDateShort(
-                deleteTarget.departure.times.scheduledUtc,
-                deleteTarget.departure.airport.timeZone,
-              )} will be removed from your history and monthly totals.`
+            ? t('hist.deleteDesc', {
+                number: deleteTarget.number,
+                date: formatDateShort(
+                  deleteTarget.departure.times.scheduledUtc,
+                  deleteTarget.departure.airport.timeZone,
+                ),
+              })
             : undefined
         }
         size="sm"
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setDeleteTarget(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button variant="danger" size="sm" onClick={confirmDelete}>
-              Delete flight
+              {t('hist.deleteFlight')}
             </Button>
           </>
         }
       >
         <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          This cannot be undone. Any note attached to this flight will also be removed.
+          {t('hist.deleteWarn')}
         </p>
       </Dialog>
     </div>

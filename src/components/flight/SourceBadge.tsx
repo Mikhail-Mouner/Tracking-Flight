@@ -1,4 +1,5 @@
 import { FlaskConical, Radio, WifiOff } from 'lucide-react';
+import { useI18n } from '@/hooks/useI18n';
 import { cn } from '@/lib/cn';
 
 export function SourceBadge({
@@ -12,9 +13,14 @@ export function SourceBadge({
   onDark?: boolean;
   className?: string;
 }) {
+  const { t } = useI18n();
   const isLive = source === 'live';
   const Icon = isLive ? Radio : fallbackReason ? WifiOff : FlaskConical;
-  const label = isLive ? 'Live data' : fallbackReason ? 'Demo fallback' : 'Demo data';
+  const label = isLive
+    ? t('source.live')
+    : fallbackReason
+      ? t('source.fallback')
+      : t('source.demo');
 
   return (
     <span

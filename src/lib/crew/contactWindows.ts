@@ -9,6 +9,7 @@ import {
   effectiveDeparture,
   toDate,
 } from '@/lib/datetime';
+import { t } from '@/lib/i18n';
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
@@ -56,9 +57,8 @@ export function buildContactWindows(
         windows.push({
           id: `pre-${flight.id}`,
           kind: 'preflight',
-          title: `${flight.number} pre-flight call`,
-          detail:
-            'Crew report is usually around 90 minutes before departure. Keep the call short and confirm the plan.',
+          title: t('win.preflight.title', { number: flight.number }),
+          detail: t('win.preflight.detail'),
           startUtc: new Date(startMs).toISOString(),
           endUtc: new Date(endMs).toISOString(),
           timeZone: flight.departure.airport.timeZone,
@@ -77,9 +77,8 @@ export function buildContactWindows(
         windows.push({
           id: `post-${flight.id}`,
           kind: 'postflight',
-          title: `${flight.number} landing check-in`,
-          detail:
-            'The crew should be off the aircraft and heading through the airport. A quick message usually lands well.',
+          title: t('win.postflight.title', { number: flight.number }),
+          detail: t('win.postflight.detail'),
           startUtc: new Date(startMs).toISOString(),
           endUtc: new Date(endMs).toISOString(),
           timeZone: flight.arrival.airport.timeZone,
@@ -110,9 +109,8 @@ export function buildContactWindows(
     windows.push({
       id: `layover-${rotation.key}`,
       kind: 'layover',
-      title: `Layover call · ${rotation.station.city}`,
-      detail:
-        'Settled-in window at the hotel. Avoid the final reporting hours before the return leg.',
+      title: t('win.layover.title', { city: rotation.station.city }),
+      detail: t('win.layover.detail'),
       startUtc: new Date(windowStart).toISOString(),
       endUtc: new Date(windowEnd).toISOString(),
       timeZone: rotation.station.timeZone,

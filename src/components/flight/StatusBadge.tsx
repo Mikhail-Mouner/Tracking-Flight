@@ -1,5 +1,7 @@
 import type { FlightStatusKey } from '@/types/flight';
 import { Badge } from '@/components/ui/Badge';
+import { useI18n } from '@/hooks/useI18n';
+import { progressText } from '@/lib/i18n';
 import { statusMeta } from '@/lib/status';
 import { cn } from '@/lib/cn';
 
@@ -13,6 +15,7 @@ export function StatusBadge({
   withDot?: boolean;
 }) {
   const meta = statusMeta(status);
+  const { t } = useI18n();
   return (
     <span
       className={cn(
@@ -22,11 +25,26 @@ export function StatusBadge({
       )}
     >
       {withDot ? <span className={cn('h-1.5 w-1.5 rounded-full', meta.dot)} /> : null}
-      {meta.label}
+      {t(`status.${status}`)}
     </span>
   );
 }
 
 export function ProgressBadge({ label }: { label: string }) {
-  return <Badge variant={label === 'Landed' ? 'emerald' : label === 'Delayed' ? 'amber' : label === 'En Route' || label === 'Landing Soon' ? 'sky' : 'neutral'} dot={label === 'En Route' ? 'bg-sky-500' : undefined}>{label}</Badge>;
+  return (
+    <Badge
+      variant={
+        label === 'Landed'
+          ? 'emerald'
+          : label === 'Delayed'
+            ? 'amber'
+            : label === 'En Route' || label === 'Landing Soon'
+              ? 'sky'
+              : 'neutral'
+      }
+      dot={label === 'En Route' ? 'bg-sky-500' : undefined}
+    >
+      {progressText(label)}
+    </Badge>
+  );
 }

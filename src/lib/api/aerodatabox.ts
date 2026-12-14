@@ -9,6 +9,7 @@ import {
 } from '@/lib/datetime';
 import { FlightApiError } from '@/lib/api/errors';
 import { normalizeFlightNumber } from '@/lib/flightNumber';
+import { t } from '@/lib/i18n';
 
 const HOST = 'aerodatabox.p.rapidapi.com';
 const BASE_URL = `https://${HOST}`;
@@ -102,12 +103,12 @@ function timeToIso(time: AdbTime | undefined, timeZone: string): string | undefi
 function mapAirport(adb: AdbAirport | undefined, fallbackIata?: string): Airport {
   const iata = (adb?.iata ?? fallbackIata ?? '').toUpperCase();
   if (!/^[A-Z]{3}$/.test(iata)) {
-    throw new FlightApiError('UNKNOWN', 'The flight data did not include a valid airport.');
+    throw new FlightApiError('UNKNOWN', t('api.err.unknownAirport'));
   }
   const bundled = getAirport(iata);
   const timeZone = adb?.timeZone || bundled?.timeZone;
   if (!timeZone || !isSupportedTimeZone(timeZone)) {
-    throw new FlightApiError('UNKNOWN', `No time zone is available for ${iata}.`);
+    throw new FlightApiError('UNKNOWN', t('api.err.noTimeZone', { iata }));
   }
 
   return {
@@ -126,7 +127,7 @@ function buildTimes(movement: AdbMovement | undefined, timeZone: string): TimeSe
   if (!scheduledUtc) {
     throw new FlightApiError(
       'UNKNOWN',
-      'The flight data did not include a scheduled time.',
+      t('api.err.noScheduledTime'),
     );
   }
   const estimatedUtc =
@@ -154,7 +155,7 @@ export function mapAeroDataBoxFlight(
   if (!item.departure?.airport || !item.arrival?.airport) {
     throw new FlightApiError(
       'NOT_FOUND',
-      'The live service returned a flight without route information.',
+      t('api.err.noRoute'),
     );
   }
 
@@ -231,14 +232,14 @@ function errorForResponse(status: number, body: string): FlightApiError {
   if (status === 429) {
     return new FlightApiError(
       'RATE_LIMITED',
-      'The live flight API is rate limited. Try again in a moment.',
+      t('api.err.rateLimited'),
       status,
     );
   }
   if (status === 401) {
     return new FlightApiError(
       'INVALID_KEY',
-      'The RapidAPI key is missing or invalid.',
+      t('api.err.invalidKey'),
       status,
     );
   }
@@ -246,29 +247,29 @@ function errorForResponse(status: number, body: string): FlightApiError {
     if (/(quota|exceeded|usage limit|run out)/i.test(lower)) {
       return new FlightApiError(
         'QUOTA',
-        'The AeroDataBox quota for this key has been used up.',
+        t('api.err.quota'),
         status,
       );
     }
     return new FlightApiError(
       'INVALID_KEY',
-      'The RapidAPI key was rejected or is not subscribed to AeroDataBox.',
+      t('api.err.keyRejected'),
       status,
     );
   }
   if (status === 400) {
     return new FlightApiError(
       'INVALID_NUMBER',
-      'The flight number or date was rejected by the live service.',
+      t('api.err.rejected'),
       status,
     );
   }
   if (status === 404) {
-    return new FlightApiError('NOT_FOUND', 'That flight was not found.', status);
+    return new FlightApiError('NOT_FOUND', t('api.err.notFound'), status);
   }
   return new FlightApiError(
     'SERVER',
-    'The flight data service returned an error.',
+    t('api.err.server'),
     status,
   );
 }
@@ -296,12 +297,12 @@ export async function fetchAeroDataBoxFlight(
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new FlightApiError(
       'NETWORK',
-      'Live data could not be reached. This can happen if the browser blocks the request.',
+      t('api.err.blocked'),
     );
   }
 
   if (response.status === 204) {
-    throw new FlightApiError('NOT_FOUND', 'That flight was not found for this date.', 204);
+    throw new FlightApiError('NOT_FOUND', t('api.err.notFoundDate'), 204);
   }
 
   if (!response.ok) {
@@ -312,7 +313,7 @@ export async function fetchAeroDataBoxFlight(
   const data = (await response.json().catch(() => null)) as AdbFlight[] | AdbFlight | null;
   const items = Array.isArray(data) ? data : data ? [data] : [];
   if (items.length === 0) {
-    throw new FlightApiError('NOT_FOUND', 'That flight was not found for this date.');
+    throw new FlightApiError('NOT_FOUND', t('api.err.notFoundDate'));
   }
 
   const item =

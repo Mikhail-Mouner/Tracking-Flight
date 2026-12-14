@@ -2,6 +2,7 @@ import type { Flight, FlightEndpoint, TimeSet } from '@/types/flight';
 import { PlaneLanding, PlaneTakeoff } from 'lucide-react';
 import { TimeInZone } from '@/components/flight/TimeInZone';
 import { Badge } from '@/components/ui/Badge';
+import { useI18n } from '@/hooks/useI18n';
 import { cn } from '@/lib/cn';
 import { formatTime, zoneAbbreviation } from '@/lib/datetime';
 
@@ -36,6 +37,7 @@ function TimeGroup({
   resolved: ResolvedTime;
   homeTimeZone: string;
 }) {
+  const { t } = useI18n();
   const localZone = endpoint.airport.timeZone;
 
   return (
@@ -58,37 +60,41 @@ function TimeGroup({
         <Badge
           variant={resolved.kind === 'Actual' ? 'emerald' : resolved.kind === 'Estimated' ? 'sky' : 'neutral'}
         >
-          {resolved.kind}
+          {t(`common.${resolved.kind.toLowerCase()}`)}
         </Badge>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 divide-x divide-sand-200 dark:divide-slate-700/70">
+      <div className="mt-4 grid grid-cols-2 gap-3 divide-x divide-sand-200 dark:divide-slate-700/70 rtl:divide-x-reverse">
         <TimeInZone
           iso={resolved.primary}
           timeZone={localZone}
           referenceTimeZone={localZone}
-          label="Airport local"
-          className="pr-3"
+          label={t('dual.airportLocal')}
+          className="pe-3"
         />
         <TimeInZone
           iso={resolved.primary}
           timeZone={homeTimeZone}
           referenceTimeZone={localZone}
-          label="Family home"
+          label={t('dual.familyHome')}
           align="right"
-          className="pl-3"
+          className="ps-3"
         />
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-sand-200 pt-2.5 text-[11px] text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
         <span>
-          {endpoint.terminal ? `Terminal ${endpoint.terminal}` : 'Terminal —'}
-          {endpoint.gate ? ` · Gate ${endpoint.gate}` : ''}
+          {endpoint.terminal
+            ? t('dual.terminal', { terminal: endpoint.terminal })
+            : t('dual.terminalDash')}
+          {endpoint.gate ? t('dual.gateSuffix', { gate: endpoint.gate }) : ''}
         </span>
         {resolved.changed ? (
           <span className="font-medium text-amber-700 dark:text-amber-300">
-            Scheduled {formatTime(resolved.scheduled, localZone)}{' '}
-            {zoneAbbreviation(resolved.scheduled, localZone)}
+            {t('dual.scheduled', {
+              time: formatTime(resolved.scheduled, localZone),
+              zone: zoneAbbreviation(resolved.scheduled, localZone),
+            })}
           </span>
         ) : null}
       </div>
@@ -100,31 +106,34 @@ export function DualTimeCard({
   flight,
   homeTimeZone,
   className,
-  title = 'Takeoff & landing across time zones',
+  title,
 }: {
   flight: Flight;
   homeTimeZone: string;
   className?: string;
   title?: string;
 }) {
+  const { t } = useI18n();
+  const heading = title ?? t('dual.title');
   return (
-    <section className={cn(className)} aria-label={title}>
+    <section className={cn(className)} aria-label={heading}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h2>
+        <h2 className="text-sm font-bold text-slate-900 dark:text-white">{heading}</h2>
         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          Home zone: <span className="font-semibold">{homeTimeZone.replaceAll('_', ' ')}</span>
+          {t('dual.homeZone')}{' '}
+          <span className="font-semibold">{homeTimeZone.replaceAll('_', ' ')}</span>
         </p>
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
         <TimeGroup
-          title="Takeoff"
+          title={t('dual.takeoff')}
           icon={PlaneTakeoff}
           endpoint={flight.departure}
           resolved={resolveTime(flight.departure.times)}
           homeTimeZone={homeTimeZone}
         />
         <TimeGroup
-          title="Landing"
+          title={t('dual.landing')}
           icon={PlaneLanding}
           endpoint={flight.arrival}
           resolved={resolveTime(flight.arrival.times)}

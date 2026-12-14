@@ -1,5 +1,6 @@
 import type { AppData, ExportEnvelope } from '@/types/settings';
 import { parseImportPayload } from '@/lib/validation';
+import { t } from '@/lib/i18n';
 
 export function buildExportEnvelope(data: AppData): ExportEnvelope {
   const includeKey = data.settings.includeKeyInExport;
@@ -39,16 +40,16 @@ export function downloadJson(filename: string, payload: unknown): void {
 export function readJsonFile(file: File): Promise<unknown> {
   return new Promise((resolve, reject) => {
     if (file.size > 5 * 1024 * 1024) {
-      reject(new Error('That file is larger than 5 MB and cannot be imported.'));
+      reject(new Error(t('import.tooLarge')));
       return;
     }
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('The file could not be read.'));
+    reader.onerror = () => reject(new Error(t('import.unreadable')));
     reader.onload = () => {
       try {
         resolve(JSON.parse(String(reader.result)));
       } catch {
-        reject(new Error('That file is not valid JSON.'));
+        reject(new Error(t('import.invalidJson')));
       }
     };
     reader.readAsText(file);

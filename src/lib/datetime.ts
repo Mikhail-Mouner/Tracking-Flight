@@ -1,11 +1,13 @@
 import { differenceInMinutes, isValid, parseISO } from 'date-fns';
+import type { Locale } from 'date-fns';
+import { ar as arLocale } from 'date-fns/locale';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
+import { getI18nLanguage, monthName, t } from '@/lib/i18n';
 import type { Flight, FlightProgress } from '@/types/flight';
 
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
+function zoneLocale(): Locale | undefined {
+  return getI18nLanguage() === 'ar' ? arLocale : undefined;
+}
 
 export function toDate(value: string | Date | number | null | undefined): Date | null {
   if (value === null || value === undefined) return null;
@@ -45,7 +47,7 @@ export function formatInZone(
   const date = toDate(value);
   if (!date) return fallback;
   try {
-    return formatInTimeZone(date, timeZone, pattern);
+    return formatInTimeZone(date, timeZone, pattern, { locale: zoneLocale() });
   } catch {
     return fallback;
   }
@@ -245,7 +247,8 @@ export function dayOffsetBetweenZones(
 
 export function formatDayOffset(offset: number): string {
   if (offset === 0) return '';
-  return offset > 0 ? `+${offset}d` : `${offset}d`;
+  const suffix = t('unit.dayShort');
+  return offset > 0 ? `+${offset}${suffix}` : `${offset}${suffix}`;
 }
 
 export function formatDuration(totalMinutes: number): string {
@@ -254,8 +257,9 @@ export function formatDuration(totalMinutes: number): string {
   const abs = Math.abs(Math.round(totalMinutes));
   const hours = Math.floor(abs / 60);
   const minutes = abs % 60;
-  if (hours === 0) return `${sign}${minutes}m`;
-  return `${sign}${hours}h ${String(minutes).padStart(2, '0')}m`;
+  const minuteUnit = t('unit.minuteShort');
+  if (hours === 0) return `${sign}${minutes}${minuteUnit}`;
+  return `${sign}${hours}${t('unit.hourShort')} ${String(minutes).padStart(2, '0')}${minuteUnit}`;
 }
 
 export function splitDuration(totalMinutes: number): { hours: number; minutes: number } {
@@ -398,7 +402,7 @@ export function monthKeyFromDate(value: string | Date, timeZone: string): string
 export function monthLabel(monthKey: string): string {
   const [year, month] = monthKey.split('-').map(Number);
   if (!year || !month || month < 1 || month > 12) return monthKey;
-  return `${MONTHS[month - 1]} ${year}`;
+  return `${monthName(month - 1)} ${year}`;
 }
 
 export function formatCountdown(ms: number, includeSeconds = false): string {
@@ -409,10 +413,10 @@ export function formatCountdown(ms: number, includeSeconds = false): string {
   const seconds = totalSeconds % 60;
 
   const chunks: string[] = [];
-  if (days > 0) chunks.push(`${days}d`);
-  if (hours > 0 || days > 0) chunks.push(`${hours}h`);
-  chunks.push(`${minutes}m`);
-  if (includeSeconds) chunks.push(`${seconds}s`);
+  if (days > 0) chunks.push(`${days}${t('unit.dayShort')}`);
+  if (hours > 0 || days > 0) chunks.push(`${hours}${t('unit.hourShort')}`);
+  chunks.push(`${minutes}${t('unit.minuteShort')}`);
+  if (includeSeconds) chunks.push(`${seconds}${t('unit.secondShort')}`);
   return chunks.join(' ');
 }
 
@@ -421,9 +425,9 @@ export function relativeToNow(value: string | Date, now: Date = new Date()): str
   if (!date) return '—';
   const diffMinutes = differenceInMinutes(date, now);
   const abs = Math.abs(diffMinutes);
-  if (abs < 1) return 'just now';
+  if (abs < 1) return t('time.justNow');
   const label = formatDuration(abs);
-  return diffMinutes >= 0 ? `in ${label}` : `${label} ago`;
+  return diffMinutes >= 0 ? t('time.in', { value: label }) : t('time.ago', { value: label });
 }
 
 export function toUtcFromZoned(dateLocal: string, time: string, timeZone: string): string {
@@ -438,5 +442,5 @@ export function isDateString(value: string): boolean {
 export function formatDateKey(dateKey: string, pattern = 'EEE d MMM yyyy'): string {
   const date = toDate(`${dateKey}T12:00:00Z`);
   if (!date) return dateKey;
-  return formatInTimeZone(date, 'UTC', pattern);
+  return formatInTimeZone(date, 'UTC', pattern, { locale: zoneLocale() });
 }

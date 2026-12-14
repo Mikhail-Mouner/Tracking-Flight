@@ -4,6 +4,7 @@ import { Plane } from 'lucide-react';
 import { RouteLine } from '@/components/flight/RouteLine';
 import { SourceBadge } from '@/components/flight/SourceBadge';
 import { StatusBadge } from '@/components/flight/StatusBadge';
+import { useI18n } from '@/hooks/useI18n';
 import { cn } from '@/lib/cn';
 import {
   flightDurationMinutes,
@@ -23,6 +24,7 @@ export function FlightHero({
   compact?: boolean;
   className?: string;
 }) {
+  const { t } = useI18n();
   const duration = flightDurationMinutes(flight);
   const dateLabel = formatDateLong(
     flight.departure.times.scheduledUtc,
@@ -37,8 +39,8 @@ export function FlightHero({
         className,
       )}
     >
-      <div className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-ek-gold/20 blur-3xl" />
+      <div className="pointer-events-none absolute -end-16 -top-24 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+      <div className="pointer-events-none absolute -bottom-24 start-1/3 h-48 w-48 rounded-full bg-ek-gold/20 blur-3xl" />
 
       <div className="relative">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -52,7 +54,7 @@ export function FlightHero({
               </span>
             </div>
             <p className="mt-1 text-[11px] font-medium text-white/70">
-              {dateLabel} · Emirates
+              {dateLabel} · {t('hero.emirates')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -70,21 +72,25 @@ export function FlightHero({
 
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/75">
           <span className="inline-flex items-center gap-1">
-            <span className="font-semibold text-white">Duration</span> {formatDuration(duration)}
+            <span className="font-semibold text-white">{t('hero.duration')}</span>{' '}
+            {formatDuration(duration)}
           </span>
           {flight.aircraft?.model ? (
             <span className="inline-flex items-center gap-1">
-              <span className="font-semibold text-white">Aircraft</span> {flight.aircraft.model}
+              <span className="font-semibold text-white">{t('hero.aircraft')}</span>{' '}
+              {flight.aircraft.model}
             </span>
           ) : null}
           {flight.distanceKm ? (
             <span className="inline-flex items-center gap-1">
-              <span className="font-semibold text-white">Distance</span>{' '}
+              <span className="font-semibold text-white">{t('hero.distance')}</span>{' '}
               {flight.distanceKm.toLocaleString()} km
             </span>
           ) : null}
           {flight.lastUpdatedUtc ? (
-            <span className="text-white/55">Updated {relativeToNow(flight.lastUpdatedUtc)}</span>
+            <span className="text-white/55">
+              {t('hero.updated', { relative: relativeToNow(flight.lastUpdatedUtc) })}
+            </span>
           ) : null}
         </div>
 

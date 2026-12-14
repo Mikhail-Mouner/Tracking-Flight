@@ -26,7 +26,7 @@ export type ButtonVariant = keyof typeof VARIANTS;
 export type ButtonSize = keyof typeof SIZES;
 
 const BASE =
-  'inline-flex select-none items-center justify-center font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50';
+  'group inline-flex select-none items-center justify-center font-semibold transition-[color,background-color,border-color,box-shadow,transform] duration-200 motion-safe:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50';
 
 export function buttonStyles({
   variant = 'primary',
@@ -67,9 +67,11 @@ export function Button({
     >
       {loading ? (
         <Loader2 className={cn('animate-spin', children ? 'h-4 w-4' : 'h-5 w-5')} />
-      ) : (
-        icon
-      )}
+      ) : icon ? (
+        <span className="inline-flex transition-transform duration-200 motion-safe:group-hover:scale-110">
+          {icon}
+        </span>
+      ) : null}
       {children}
     </button>
   );

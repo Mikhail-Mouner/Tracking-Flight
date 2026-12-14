@@ -32,7 +32,7 @@ import { TimeZoneCombobox, timeZoneLabel } from '@/components/ui/TimeZoneCombobo
 import { useToast } from '@/components/ui/Toast';
 import { useFlights, useSettings } from '@/hooks/useStore';
 import { useI18n } from '@/hooks/useI18n';
-import { LANGUAGES } from '@/lib/i18n';
+import { LANGUAGES, t as translate } from '@/lib/i18n';
 import {
   buildExportEnvelope,
   downloadJson,
@@ -43,14 +43,14 @@ import {
 import { formatDateLong } from '@/lib/datetime';
 import { cn } from '@/lib/cn';
 
-const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'system', label: 'System', icon: Monitor },
+const THEME_OPTIONS: { value: ThemePreference; labelKey: string; icon: typeof Sun }[] = [
+  { value: 'light', labelKey: 'set.theme.light', icon: Sun },
+  { value: 'dark', labelKey: 'set.theme.dark', icon: Moon },
+  { value: 'system', labelKey: 'set.theme.system', icon: Monitor },
 ];
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong.';
+  return error instanceof Error ? error.message : translate('set.err.generic');
 }
 
 export function SettingsPage() {
@@ -76,8 +76,8 @@ export function SettingsPage() {
       crewName: crewName.trim() || undefined,
     });
     toast({
-      title: 'Profile saved',
-      description: 'Greetings and the dashboard avatar are updated.',
+      title: t('set.toast.profileSaved.title'),
+      description: t('set.toast.profileSaved.desc'),
       variant: 'success',
     });
   };
@@ -86,10 +86,10 @@ export function SettingsPage() {
     const trimmed = apiKey.trim();
     updateSettings({ apiKey: trimmed || undefined });
     toast({
-      title: trimmed ? 'API key saved' : 'API key cleared',
+      title: trimmed ? t('set.toast.keySaved.title') : t('set.toast.keyCleared.title'),
       description: trimmed
-        ? 'Live AeroDataBox lookups will use this key.'
-        : 'Lookups will use demo data unless a key exists in the environment.',
+        ? t('set.toast.keySaved.desc')
+        : t('set.toast.keyCleared.desc'),
       variant: trimmed ? 'success' : 'info',
     });
   };
@@ -97,8 +97,8 @@ export function SettingsPage() {
   const handleZoneChange = (zone: string) => {
     updateSettings({ homeTimeZone: zone });
     toast({
-      title: 'Home time zone updated',
-      description: `${timeZoneLabel(zone)} (${zone}) is now home.`,
+      title: t('set.toast.zone.title'),
+      description: t('set.toast.zone.desc', { label: timeZoneLabel(zone), zone }),
       variant: 'success',
     });
   };
@@ -114,10 +114,14 @@ export function SettingsPage() {
     });
     downloadJson(exportFileName(), envelope);
     toast({
-      title: 'Backup downloaded',
-      description: `${flights.length} flight${flights.length === 1 ? '' : 's'} exported${
-        settings.includeKeyInExport ? ' including your API key' : ''
-      }.`,
+      title: t('set.toast.export.title'),
+      description:
+        t(
+          flights.length === 1
+            ? 'set.toast.export.desc.one'
+            : 'set.toast.export.desc.other',
+          { count: flights.length },
+        ) + (settings.includeKeyInExport ? t('set.toast.export.withKey') : ''),
       variant: 'success',
     });
   };
@@ -137,7 +141,7 @@ export function SettingsPage() {
     } catch (error) {
       const message = errorMessage(error);
       setImportError(message);
-      toast({ title: 'Import failed', description: message, variant: 'error' });
+      toast({ title: t('set.toast.importFailed.title'), description: message, variant: 'error' });
     }
   };
 
@@ -150,10 +154,17 @@ export function SettingsPage() {
       setApiKey(preview.settings.apiKey ?? '');
     }
     toast({
-      title: 'Backup imported',
-      description: `${preview.flights.length} flight${
-        preview.flights.length === 1 ? '' : 's'
-      } ${importMode === 'replace' ? 'replaced your board' : 'merged into your board'}.`,
+      title: t('set.toast.imported.title'),
+      description: t(
+        preview.flights.length === 1
+          ? importMode === 'replace'
+            ? 'set.toast.imported.one.replaced'
+            : 'set.toast.imported.one.merged'
+          : importMode === 'replace'
+            ? 'set.toast.imported.other.replaced'
+            : 'set.toast.imported.other.merged',
+        { count: preview.flights.length },
+      ),
       variant: 'success',
     });
     setPreview(null);
@@ -162,15 +173,15 @@ export function SettingsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Preferences"
-        title="Settings"
-        description="Set your home time zone, tune the theme, connect live data, and keep a local backup."
+        eyebrow={t('set.eyebrow')}
+        title={t('set.title')}
+        description={t('set.description')}
         actions={
           <Badge
             variant={settings.demoMode ? 'gold' : 'emerald'}
             dot={settings.demoMode ? 'bg-ek-gold' : 'bg-emerald-500'}
           >
-            {settings.demoMode ? 'Demo mode' : 'Live data enabled'}
+            {settings.demoMode ? t('set.demoMode') : t('set.liveDataEnabled')}
           </Badge>
         }
       />
@@ -179,49 +190,51 @@ export function SettingsPage() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <div>
-              <CardTitle>Family profile</CardTitle>
+              <CardTitle>{t('set.profile.title')}</CardTitle>
               <CardDescription>
-                Names and the home time zone that shape family-facing clocks.
+                {t('set.profile.desc')}
               </CardDescription>
             </div>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Input
-              label="Your name"
+              label={t('set.yourName')}
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="e.g. Layla"
-              hint="Used in the dashboard greeting."
+              placeholder={t('set.yourNamePlaceholder')}
+              hint={t('set.yourNameHint')}
               autoComplete="name"
             />
             <Input
-              label="Crew member"
+              label={t('set.crewMember')}
               value={crewName}
               onChange={(event) => setCrewName(event.target.value)}
-              placeholder="e.g. Amira"
-              hint="Optional — the person flying."
+              placeholder={t('set.crewMemberPlaceholder')}
+              hint={t('set.crewMemberHint')}
               autoComplete="off"
             />
             <div className="sm:col-span-2">
               <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Home time zone
+                {t('set.homeTz')}
               </label>
               <TimeZoneCombobox
                 value={settings.homeTimeZone}
                 onChange={handleZoneChange}
               />
               <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                Search by city or zone. This drives “home” times, day offsets, and
-                contact windows.
+                {t('set.homeTzHint')}
               </p>
             </div>
           </CardContent>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sand-200 px-5 py-3 dark:border-white/5 sm:px-6">
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Home: {timeZoneLabel(settings.homeTimeZone)} · {settings.homeTimeZone}
+              {t('set.homeLine', {
+                label: timeZoneLabel(settings.homeTimeZone),
+                zone: settings.homeTimeZone,
+              })}
             </p>
             <Button size="sm" onClick={saveProfile}>
-              Save profile
+              {t('set.saveProfile')}
             </Button>
           </div>
         </Card>
@@ -229,8 +242,8 @@ export function SettingsPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Appearance</CardTitle>
-              <CardDescription>Choose how the board looks.</CardDescription>
+              <CardTitle>{t('set.appearance.title')}</CardTitle>
+              <CardDescription>{t('set.appearance.desc')}</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
@@ -251,15 +264,14 @@ export function SettingsPage() {
                     )}
                   >
                     <option.icon className="h-5 w-5" />
-                    {option.label}
+                    {t(option.labelKey)}
                     {active ? <Check className="h-3 w-3" /> : null}
                   </button>
                 );
               })}
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              System follows your device. The theme is saved in this browser and applied
-              before the app paints.
+              {t('set.appearance.hint')}
             </p>
           </CardContent>
         </Card>
@@ -304,41 +316,41 @@ export function SettingsPage() {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Live flight data</CardTitle>
+            <CardTitle>{t('set.live.title')}</CardTitle>
             <CardDescription>
-              Optional AeroDataBox via RapidAPI. Demo data always works without a key.
+              {t('set.live.desc')}
             </CardDescription>
           </div>
           <Badge variant={settings.apiKey ? 'emerald' : 'neutral'}>
-            {settings.apiKey ? 'Key saved' : 'No key'}
+            {settings.apiKey ? t('set.keySaved') : t('set.noKey')}
           </Badge>
         </CardHeader>
         <CardContent className="space-y-5">
           <Switch
             checked={settings.demoMode}
             onCheckedChange={(checked) => updateSettings({ demoMode: checked })}
-            label="Demo mode"
-            description="Generate deterministic, realistic flights. Turn this off to request live data when a key is available."
+            label={t('set.demoMode')}
+            description={t('set.demoModeDesc')}
           />
 
           <div className="border-t border-sand-200 pt-4 dark:border-white/5">
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-0 flex-1">
                 <Input
-                  label="AeroDataBox RapidAPI key"
+                  label={t('set.apiKey')}
                   type={showKey ? 'text' : 'password'}
                   value={apiKey}
                   onChange={(event) => setApiKey(event.target.value)}
-                  placeholder="Paste your X-RapidAPI-Key"
+                  placeholder={t('set.apiKeyPlaceholder')}
                   icon={<KeyRound className="h-4 w-4" />}
                   autoComplete="off"
                   spellCheck={false}
-                  hint="Stored only in this browser. Sent only to RapidAPI as the X-RapidAPI-Key header."
+                  hint={t('set.apiKeyHint')}
                   suffix={
                     <button
                       type="button"
                       onClick={() => setShowKey((current) => !current)}
-                      aria-label={showKey ? 'Hide API key' : 'Show API key'}
+                      aria-label={showKey ? t('set.hideKey') : t('set.showKey')}
                       className="rounded-md p-1 text-slate-400 transition hover:bg-sand-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
                     >
                       {showKey ? (
@@ -351,7 +363,7 @@ export function SettingsPage() {
                 />
               </div>
               <Button variant="secondary" onClick={saveApiKey} className="h-12">
-                Save key
+                {t('set.saveKey')}
               </Button>
             </div>
           </div>
@@ -360,15 +372,13 @@ export function SettingsPage() {
             <Switch
               checked={settings.includeKeyInExport}
               onCheckedChange={(checked) => updateSettings({ includeKeyInExport: checked })}
-              label="Include API key in exports"
-              description="Off by default. Only enable if you are storing the backup somewhere private."
+              label={t('set.includeKey')}
+              description={t('set.includeKeyDesc')}
             />
           </div>
 
           <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            The free AeroDataBox tier has a small monthly quota, so lookups are manual and
-            cached for a few minutes. If live data fails, a demo flight is shown with a clear
-            fallback label.
+            {t('set.liveHint')}
           </p>
         </CardContent>
       </Card>
@@ -376,10 +386,14 @@ export function SettingsPage() {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Backup & data</CardTitle>
+            <CardTitle>{t('set.backup.title')}</CardTitle>
             <CardDescription>
-              {flights.length} flight{flights.length === 1 ? '' : 's'} stored locally in this
-              browser.
+              {t(
+                flights.length === 1
+                  ? 'set.backup.desc.one'
+                  : 'set.backup.desc.other',
+                { count: flights.length },
+              )}
             </CardDescription>
           </div>
           <Button
@@ -388,18 +402,17 @@ export function SettingsPage() {
             onClick={handleExport}
             icon={<Download className="h-3.5 w-3.5" />}
           >
-            Export JSON
+            {t('set.export')}
           </Button>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sand-200 p-4 dark:border-white/5">
             <div className="min-w-0">
               <p className="text-sm font-bold text-slate-900 dark:text-white">
-                Import a backup
+                {t('set.import.title')}
               </p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Choose a JSON export. You can merge it with your board or replace
-                everything.
+                {t('set.import.desc')}
               </p>
               {importError ? (
                 <p role="alert" className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-300">
@@ -420,15 +433,17 @@ export function SettingsPage() {
               onClick={() => fileRef.current?.click()}
               icon={<Upload className="h-3.5 w-3.5" />}
             >
-              Choose file
+              {t('set.chooseFile')}
             </Button>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-sand-200 p-4 dark:border-white/5">
-              <p className="text-sm font-bold text-slate-900 dark:text-white">Demo board</p>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                {t('set.demoBoard.title')}
+              </p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Restore the sample rotation and history without touching your settings.
+                {t('set.demoBoard.desc')}
               </p>
               <Button
                 variant="secondary"
@@ -437,21 +452,23 @@ export function SettingsPage() {
                 onClick={() => {
                   loadDemoData();
                   toast({
-                    title: 'Demo flights loaded',
-                    description: 'The sample rotation is back on your board.',
+                    title: t('set.toast.demoLoaded.title'),
+                    description: t('set.toast.demoLoaded.desc'),
                     variant: 'info',
                   });
                 }}
                 icon={<RotateCcw className="h-3.5 w-3.5" />}
               >
-                Reload demo
+                {t('set.reloadDemo')}
               </Button>
             </div>
 
             <div className="rounded-xl border border-rose-200/70 bg-rose-50/40 p-4 dark:border-rose-900/40 dark:bg-rose-950/10">
-              <p className="text-sm font-bold text-slate-900 dark:text-white">Clear flight log</p>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                {t('set.clearLog.title')}
+              </p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Remove every saved flight and note. Your profile, theme, and API key stay.
+                {t('set.clearLog.desc')}
               </p>
               <Button
                 variant="danger"
@@ -461,7 +478,7 @@ export function SettingsPage() {
                 disabled={flights.length === 0}
                 icon={<Trash2 className="h-3.5 w-3.5" />}
               >
-                Clear all flights
+                {t('set.clearAll')}
               </Button>
             </div>
           </div>
@@ -475,13 +492,10 @@ export function SettingsPage() {
           </span>
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-white">
-              Local-first and private
+              {t('set.privacy.title')}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              Flights, notes, and settings live in this browser's localStorage. Nothing is
-              sent to a server of ours. Live lookups go directly from this browser to
-              AeroDataBox through RapidAPI using your key. Back up before clearing browser
-              data.
+              {t('set.privacy.desc')}
             </p>
           </div>
         </CardContent>
@@ -490,21 +504,24 @@ export function SettingsPage() {
       <Dialog
         open={Boolean(preview)}
         onClose={() => setPreview(null)}
-        title="Review backup"
+        title={t('set.review.title')}
         description={
           preview
-            ? `${preview.flights.length} flight${
-                preview.flights.length === 1 ? '' : 's'
-              } found in this file.`
+            ? t(
+                preview.flights.length === 1
+                  ? 'set.review.desc.one'
+                  : 'set.review.desc.other',
+                { count: preview.flights.length },
+              )
             : undefined
         }
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setPreview(null)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button size="sm" onClick={handleImport}>
-              {importMode === 'replace' ? 'Replace board' : 'Merge flights'}
+              {importMode === 'replace' ? t('set.review.replaceBtn') : t('set.review.mergeBtn')}
             </Button>
           </>
         }
@@ -514,7 +531,7 @@ export function SettingsPage() {
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-xl bg-sand-50 p-3 dark:bg-white/[0.04]">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                  Flights
+                  {t('set.review.flights')}
                 </p>
                 <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
                   {preview.flights.length}
@@ -522,7 +539,7 @@ export function SettingsPage() {
               </div>
               <div className="rounded-xl bg-sand-50 p-3 dark:bg-white/[0.04]">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                  Skipped
+                  {t('set.review.skipped')}
                 </p>
                 <p className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
                   {preview.skipped}
@@ -530,23 +547,25 @@ export function SettingsPage() {
               </div>
               <div className="rounded-xl bg-sand-50 p-3 dark:bg-white/[0.04]">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                  Settings
+                  {t('set.review.settings')}
                 </p>
                 <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                  {preview.settings ? 'Included' : 'None'}
+                  {preview.settings ? t('set.review.included') : t('set.review.none')}
                 </p>
               </div>
             </div>
 
             {preview.exportedAt ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Exported {formatDateLong(preview.exportedAt, settings.homeTimeZone)}
+                {t('set.review.exported', {
+                  date: formatDateLong(preview.exportedAt, settings.homeTimeZone),
+                })}
               </p>
             ) : null}
 
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Import mode
+                {t('set.review.importMode')}
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <button
@@ -554,15 +573,17 @@ export function SettingsPage() {
                   aria-pressed={importMode === 'merge'}
                   onClick={() => setImportMode('merge')}
                   className={cn(
-                    'rounded-xl border p-3 text-left transition',
+                    'rounded-xl border p-3 text-start transition',
                     importMode === 'merge'
                       ? 'border-ek-red/50 bg-ek-red/5 dark:border-ek-gold/50 dark:bg-ek-gold/10'
                       : 'border-sand-200 hover:bg-sand-50 dark:border-white/10 dark:hover:bg-white/5',
                   )}
                 >
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">Merge</p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {t('set.review.merge')}
+                  </p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                    Keep existing flights and add newer copies from the backup.
+                    {t('set.review.mergeDesc')}
                   </p>
                 </button>
                 <button
@@ -570,15 +591,17 @@ export function SettingsPage() {
                   aria-pressed={importMode === 'replace'}
                   onClick={() => setImportMode('replace')}
                   className={cn(
-                    'rounded-xl border p-3 text-left transition',
+                    'rounded-xl border p-3 text-start transition',
                     importMode === 'replace'
                       ? 'border-rose-400/60 bg-rose-50/60 dark:border-rose-800 dark:bg-rose-950/20'
                       : 'border-sand-200 hover:bg-sand-50 dark:border-white/10 dark:hover:bg-white/5',
                   )}
                 >
-                  <p className="text-sm font-bold text-slate-900 dark:text-white">Replace</p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {t('set.review.replace')}
+                  </p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                    Delete the current log and use only the flights in this file.
+                    {t('set.review.replaceDesc')}
                   </p>
                 </button>
               </div>
@@ -589,15 +612,15 @@ export function SettingsPage() {
                 <Switch
                   checked={restoreSettings}
                   onCheckedChange={setRestoreSettings}
-                  label="Restore settings too"
-                  description="Home time zone, theme, profile, demo mode, and API key from the backup."
+                  label={t('set.review.restore')}
+                  description={t('set.review.restoreDesc')}
                 />
               </div>
             ) : null}
 
             {importMode === 'replace' ? (
               <p className="rounded-xl bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-700 dark:bg-rose-950/30 dark:text-rose-200">
-                Replace removes every flight currently on this board.
+                {t('set.review.replaceWarn')}
               </p>
             ) : null}
           </div>
@@ -607,13 +630,13 @@ export function SettingsPage() {
       <Dialog
         open={clearOpen}
         onClose={() => setClearOpen(false)}
-        title="Clear the flight log?"
-        description="This removes saved flights and notes from this browser."
+        title={t('set.clear.title')}
+        description={t('set.clear.desc')}
         size="sm"
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setClearOpen(false)}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -622,20 +645,19 @@ export function SettingsPage() {
                 clearFlights();
                 setClearOpen(false);
                 toast({
-                  title: 'Flight log cleared',
-                  description: 'Settings and API key were left untouched.',
+                  title: t('set.toast.cleared.title'),
+                  description: t('set.toast.cleared.desc'),
                   variant: 'info',
                 });
               }}
             >
-              Clear all
+              {t('set.clear.confirm')}
             </Button>
           </>
         }
       >
         <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          Your profile, home time zone, theme, and API key will stay. Export a backup first
-          if you may want these flights later.
+          {t('set.clear.warn')}
         </p>
       </Dialog>
     </div>

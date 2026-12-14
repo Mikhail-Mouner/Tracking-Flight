@@ -1,7 +1,7 @@
 import type { Airport, FlightStatusKey, TimeSet, TrackedFlight } from '@/types/flight';
 import type { ImportPreview, Settings, ThemePreference } from '@/types/settings';
 import { deviceTimeZone, isSupportedTimeZone, toDate } from '@/lib/datetime';
-import { DEFAULT_LANGUAGE, isLanguage } from '@/lib/i18n';
+import { DEFAULT_LANGUAGE, isLanguage, t } from '@/lib/i18n';
 
 const STATUS_KEYS: FlightStatusKey[] = [
   'scheduled',
@@ -160,18 +160,16 @@ export function sanitizeSettings(value: unknown): Settings | null {
 
 export function parseImportPayload(raw: unknown): ImportPreview {
   if (!isRecord(raw)) {
-    throw new Error('This file does not contain a valid flight tracker backup.');
+    throw new Error(t('import.invalidBackup'));
   }
 
   const version = raw.version;
   if (typeof version === 'number' && version > 1) {
-    throw new Error(
-      'This backup was created by a newer version of the app. Update the app and try again.',
-    );
+    throw new Error(t('import.newerVersion'));
   }
 
   if (!Array.isArray(raw.flights)) {
-    throw new Error('The backup file is missing its flights list.');
+    throw new Error(t('import.missingFlights'));
   }
 
   const flights: TrackedFlight[] = [];
@@ -186,7 +184,7 @@ export function parseImportPayload(raw: unknown): ImportPreview {
   }
 
   if (raw.flights.length > 0 && flights.length === 0) {
-    throw new Error('None of the flights in this backup file could be read.');
+    throw new Error(t('import.noneReadable'));
   }
 
   const settings = raw.settings ? sanitizeSettings(raw.settings) ?? undefined : undefined;

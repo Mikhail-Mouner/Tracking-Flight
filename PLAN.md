@@ -16,9 +16,8 @@ Decisions locked in:
   `document.documentElement.lang`/`dir` by `StoreProvider`.
 - `useI18n()` hook added; `motion` + Noto Sans Arabic installed; `MotionConfig`
   and Arabic font wired in `main.tsx`/`index.css`/`index.html`.
-- Still to do: language switcher UI; page/component/lib translation (the earlier
-  translations were lost in the reset); UI `aria-label`s; animations beyond the
-  tokens; RTL polish.
+- Language switcher UI, page/component/lib translation, UI `aria-label`s, RTL
+  polish, and motion/animations are done. Remaining: Phase 5 verification/docs.
 
 ---
 
@@ -42,7 +41,7 @@ Decisions locked in:
 - Keep `StoreProvider` `documentElement.lang`/`dir` sync.
 - Add tests for language persistence and `dir="rtl"`.
 
-## Phase 2 — Full translation coverage
+## Phase 2 — Full translation coverage ✅
 
 - `TrackPage`, `HistoryPage`, `CrewViewPage`, `SettingsPage`, and finish
   `DashboardPage` — replace hardcoded strings/toasts with existing
@@ -59,25 +58,25 @@ Decisions locked in:
   validation) — add keys; update `src/lib/api/index.test.ts`.
 - Audit for any remaining English literals under `src`.
 
-## Phase 3 — RTL polish
+## Phase 3 — RTL polish ✅
 
 - Replace physical utilities with logical ones (`start/end`, `ms/me`, `ps/pe`,
   `text-start/end`, `border-s/e`).
 - Fix `Input` icon/suffix, `Select` chevron, `Switch` thumb, `Drawer` slide side,
   `HistoryPage` grid direction/`text-left`, `TimeZoneCombobox` padding.
 
-## Phase 4 — Motion, icons & delight (with `motion`)
+## Phase 4 — Motion, icons & delight (with `motion`) ✅
 
-- Route transitions: `AnimatePresence` + keyed `motion.div` on `pathname` in `AppShell`.
+- Route transitions: `AnimatePresence` + keyed `motion.div` on `pathname` in `AppShell`. ✅
 - Staggered card/stat entrances and list layout animations (`layout`, removal via
-  `AnimatePresence`).
-- `layoutId` sliding active-nav indicator in `Sidebar`/`MobileNav`.
+  `AnimatePresence`). ✅
+- `layoutId` sliding active-nav indicator in `Sidebar`/`MobileNav`. ✅
 - Traveling plane on `RouteLine`/`FlightProgress` (motion value → x/left %),
-  pulsing live/en-route dot.
+  pulsing live/en-route dot. ✅
 - Count-up stat numbers (`useSpring`/`animate`), hover lift + icon micro-motion on
-  cards/buttons.
-- Toast enter/exit, floating logo & empty-state icons.
-- All gated by `MotionConfig` / `useReducedMotion`.
+  cards/buttons. ✅
+- Toast enter/exit, floating logo & empty-state icons. ✅
+- All gated by `MotionConfig` / `useReducedMotion`. ✅
 
 ## Phase 5 — Verification & docs
 

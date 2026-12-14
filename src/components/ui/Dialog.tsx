@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useI18n } from '@/hooks/useI18n';
 import { cn } from '@/lib/cn';
 
 const SIZES = {
@@ -30,6 +31,7 @@ export function Dialog({
   footer,
   size = 'md',
 }: DialogProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -92,7 +94,7 @@ export function Dialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={t('ui.closeDialog')}
             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-sand-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
           >
             <X className="h-4.5 w-4.5" />

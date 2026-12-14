@@ -16,7 +16,7 @@ import {
   toDate,
   zoneAbbreviation,
 } from '@/lib/datetime';
-import { statusMeta } from '@/lib/status';
+import { t } from '@/lib/i18n';
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
@@ -59,8 +59,8 @@ export function buildOperationalAlerts(
         id: `cancelled-${flight.id}`,
         level: 'critical',
         kind: 'cancelled',
-        title: `${flight.number} is cancelled`,
-        detail: 'Check the roster and contact the crew member for the revised plan.',
+        title: t('alt.cancelled.title', { number: flight.number }),
+        detail: t('alt.cancelled.detail'),
         createdAt,
         flightId: flight.id,
       });
@@ -73,14 +73,12 @@ export function buildOperationalAlerts(
         id: `delay-${flight.id}-${delay}`,
         level: 'warning',
         kind: 'delay',
-        title: `${flight.number} is ${delay} minutes late`,
-        detail: `Revised departure ${formatTime(
-          effectiveDeparture(flight),
-          flight.departure.airport.timeZone,
-        )} ${zoneAbbreviation(
-          effectiveDeparture(flight),
-          flight.departure.airport.timeZone,
-        )} from ${flight.departure.airport.iata}.`,
+        title: t('alt.delay.title', { number: flight.number, minutes: delay }),
+        detail: t('alt.delay.detail', {
+          time: formatTime(effectiveDeparture(flight), flight.departure.airport.timeZone),
+          zone: zoneAbbreviation(effectiveDeparture(flight), flight.departure.airport.timeZone),
+          iata: flight.departure.airport.iata,
+        }),
         createdAt,
         flightId: flight.id,
       });
@@ -92,8 +90,14 @@ export function buildOperationalAlerts(
         id: `departure-${flight.id}`,
         level: 'info',
         kind: 'departure',
-        title: `${flight.number} departs in ${formatCountdown(untilDeparture)}`,
-        detail: `From ${flight.departure.airport.city} (${flight.departure.airport.iata}). A pre-flight call window is opening.`,
+        title: t('alt.departure.title', {
+          number: flight.number,
+          time: formatCountdown(untilDeparture),
+        }),
+        detail: t('alt.departure.detail', {
+          city: flight.departure.airport.city,
+          iata: flight.departure.airport.iata,
+        }),
         createdAt,
         flightId: flight.id,
       });
@@ -105,10 +109,14 @@ export function buildOperationalAlerts(
         id: `landing-${flight.id}`,
         level: 'info',
         kind: 'landing',
-        title: `${flight.number} lands in ${formatCountdown(
-          progress.remainingMinutes * MINUTE,
-        )}`,
-        detail: `Arriving at ${flight.arrival.airport.city} (${flight.arrival.airport.iata}).`,
+        title: t('alt.landing.title', {
+          number: flight.number,
+          time: formatCountdown(progress.remainingMinutes * MINUTE),
+        }),
+        detail: t('alt.landing.detail', {
+          city: flight.arrival.airport.city,
+          iata: flight.arrival.airport.iata,
+        }),
         createdAt,
         flightId: flight.id,
       });
@@ -123,10 +131,11 @@ export function buildOperationalAlerts(
         id: `layover-end-${rotation.key}`,
         level: 'warning',
         kind: 'layover',
-        title: `Layover in ${rotation.station.city} ends soon`,
-        detail: `Return ${rotation.inbound.number} departs in ${formatCountdown(
-          untilEnd,
-        )}. Wrap up calls before report time.`,
+        title: t('alt.layoverEnd.title', { city: rotation.station.city }),
+        detail: t('alt.layoverEnd.detail', {
+          number: rotation.inbound.number,
+          time: formatCountdown(untilEnd),
+        }),
         createdAt,
       });
     }
@@ -140,11 +149,12 @@ export function buildOperationalAlerts(
       id: `window-open-${contactWindow.id}`,
       level: 'info',
       kind: 'contact',
-      title: `Call window open · ${contactWindow.stationCity}`,
-      detail: `${contactWindow.title} — until ${formatTime(
-        contactWindow.endUtc,
-        contactWindow.timeZone,
-      )} ${zoneAbbreviation(contactWindow.endUtc, contactWindow.timeZone)}.`,
+      title: t('alt.windowOpen.title', { city: contactWindow.stationCity }),
+      detail: t('alt.windowOpen.detail', {
+        title: contactWindow.title,
+        time: formatTime(contactWindow.endUtc, contactWindow.timeZone),
+        zone: zoneAbbreviation(contactWindow.endUtc, contactWindow.timeZone),
+      }),
       createdAt,
     });
   }
@@ -186,8 +196,12 @@ export function diffFlightAlerts(
         id: `gate-dep-${flight.id}-${stamp}`,
         level: 'warning',
         kind: 'gate',
-        title: `${flight.number} departure gate changed`,
-        detail: `${before.departure.airport.iata}: Gate ${before.departure.gate} → ${flight.departure.gate}.`,
+        title: t('alt.gateDep.title', { number: flight.number }),
+        detail: t('alt.gate.detail', {
+          iata: before.departure.airport.iata,
+          from: before.departure.gate,
+          to: flight.departure.gate,
+        }),
         createdAt,
         flightId: flight.id,
       });
@@ -202,8 +216,12 @@ export function diffFlightAlerts(
         id: `gate-arr-${flight.id}-${stamp}`,
         level: 'warning',
         kind: 'gate',
-        title: `${flight.number} arrival gate changed`,
-        detail: `${flight.arrival.airport.iata}: Gate ${before.arrival.gate} → ${flight.arrival.gate}.`,
+        title: t('alt.gateArr.title', { number: flight.number }),
+        detail: t('alt.gate.detail', {
+          iata: before.arrival.airport.iata,
+          from: before.arrival.gate,
+          to: flight.arrival.gate,
+        }),
         createdAt,
         flightId: flight.id,
       });
@@ -218,8 +236,12 @@ export function diffFlightAlerts(
         id: `terminal-dep-${flight.id}-${stamp}`,
         level: 'warning',
         kind: 'gate',
-        title: `${flight.number} departure terminal changed`,
-        detail: `${before.departure.airport.iata}: Terminal ${before.departure.terminal} → ${flight.departure.terminal}.`,
+        title: t('alt.termDep.title', { number: flight.number }),
+        detail: t('alt.term.detail', {
+          iata: before.departure.airport.iata,
+          from: before.departure.terminal,
+          to: flight.departure.terminal,
+        }),
         createdAt,
         flightId: flight.id,
       });
@@ -234,16 +256,20 @@ export function diffFlightAlerts(
         id: `terminal-arr-${flight.id}-${stamp}`,
         level: 'warning',
         kind: 'gate',
-        title: `${flight.number} arrival terminal changed`,
-        detail: `${flight.arrival.airport.iata}: Terminal ${before.arrival.terminal} → ${flight.arrival.terminal}.`,
+        title: t('alt.termArr.title', { number: flight.number }),
+        detail: t('alt.term.detail', {
+          iata: before.arrival.airport.iata,
+          from: before.arrival.terminal,
+          to: flight.arrival.terminal,
+        }),
         createdAt,
         flightId: flight.id,
       });
     }
 
     if (before.status !== flight.status && flight.status !== 'unknown') {
-      const was = statusMeta(before.status).label;
-      const nowLabel = statusMeta(flight.status).label;
+      const was = t(`status.${before.status}`);
+      const nowLabel = t(`status.${flight.status}`);
       alerts.push({
         id: `status-${flight.id}-${stamp}`,
         level:
@@ -253,8 +279,8 @@ export function diffFlightAlerts(
               ? 'warning'
               : 'info',
         kind: 'status',
-        title: `${flight.number} is now ${nowLabel}`,
-        detail: `Previously ${was}.`,
+        title: t('alt.status.title', { number: flight.number, status: nowLabel }),
+        detail: t('alt.status.detail', { status: was }),
         createdAt,
         flightId: flight.id,
       });
@@ -270,11 +296,11 @@ export function diffFlightAlerts(
         id: `time-dep-${flight.id}-${stamp}`,
         level: 'warning',
         kind: 'time',
-        title: `${flight.number} departure time moved`,
-        detail: `${timeLabel(beforeDeparture, depZone)} → ${timeLabel(
-          afterDeparture,
-          depZone,
-        )}.`,
+        title: t('alt.timeDep.title', { number: flight.number }),
+        detail: t('alt.time.detail', {
+          from: timeLabel(beforeDeparture, depZone),
+          to: timeLabel(afterDeparture, depZone),
+        }),
         createdAt,
         flightId: flight.id,
       });
@@ -290,11 +316,11 @@ export function diffFlightAlerts(
         id: `time-arr-${flight.id}-${stamp}`,
         level: 'warning',
         kind: 'time',
-        title: `${flight.number} arrival time moved`,
-        detail: `${timeLabel(beforeArrival, arrZone)} → ${timeLabel(
-          afterArrival,
-          arrZone,
-        )}.`,
+        title: t('alt.timeArr.title', { number: flight.number }),
+        detail: t('alt.time.detail', {
+          from: timeLabel(beforeArrival, arrZone),
+          to: timeLabel(afterArrival, arrZone),
+        }),
         createdAt,
         flightId: flight.id,
       });

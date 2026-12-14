@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 const FLIGHT_PATTERN = /^(EK)?0*([1-9]\d{0,3})$/;
 
 export type NormalizedFlight =
@@ -10,7 +12,7 @@ export type NormalizedFlight =
 export function normalizeFlightNumber(input: string): NormalizedFlight {
   const raw = input.trim();
   if (!raw) {
-    return { ok: false, error: 'Enter an Emirates flight number, for example EK203.' };
+    return { ok: false, error: t('flightNumber.empty') };
   }
 
   const cleaned = raw.toUpperCase().replace(/[\s-]/g, '');
@@ -19,7 +21,7 @@ export function normalizeFlightNumber(input: string): NormalizedFlight {
   if (prefixed && prefixed[1] !== 'EK') {
     return {
       ok: false,
-      error: 'Only Emirates (EK) flights are supported. Try EK203 or simply 203.',
+      error: t('flightNumber.onlyEmirates'),
     };
   }
 
@@ -27,7 +29,7 @@ export function normalizeFlightNumber(input: string): NormalizedFlight {
   if (!match) {
     return {
       ok: false,
-      error: 'That does not look like an Emirates flight number. Try EK203 or 203.',
+      error: t('flightNumber.invalid'),
     };
   }
 

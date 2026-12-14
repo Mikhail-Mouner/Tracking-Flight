@@ -1,4 +1,5 @@
 import type { Flight } from '@/types/flight';
+import { useI18n } from '@/hooks/useI18n';
 import { cn } from '@/lib/cn';
 import {
   flightDurationMinutes,
@@ -15,40 +16,43 @@ export function TelemetryGrid({
   now?: Date;
   className?: string;
 }) {
+  const { t } = useI18n();
   const duration = flightDurationMinutes(flight);
   const items = [
     {
-      label: 'Departure terminal',
+      label: t('tel.depTerminal'),
       value: flight.departure.terminal ?? '—',
-      hint: `Gate ${flight.departure.gate ?? '—'}`,
+      hint: t('tel.gateHint', { gate: flight.departure.gate ?? '—' }),
     },
     {
-      label: 'Arrival terminal',
+      label: t('tel.arrTerminal'),
       value: flight.arrival.terminal ?? '—',
-      hint: `Gate ${flight.arrival.gate ?? '—'}`,
+      hint: t('tel.gateHint', { gate: flight.arrival.gate ?? '—' }),
     },
     {
-      label: 'Flight time',
+      label: t('tel.flightTime'),
       value: formatDuration(duration),
       hint:
         flight.scheduledDurationMinutes && flight.scheduledDurationMinutes !== duration
-          ? `Scheduled ${formatDuration(flight.scheduledDurationMinutes)}`
-          : 'Scheduled duration',
+          ? t('tel.scheduledDur', { dur: formatDuration(flight.scheduledDurationMinutes) })
+          : t('tel.scheduledDuration'),
     },
     {
-      label: 'Aircraft',
-      value: flight.aircraft?.model ?? 'Not available',
-      hint: flight.aircraft?.reg ?? flight.aircraft?.iataType ?? 'Free tier may omit',
+      label: t('tel.aircraft'),
+      value: flight.aircraft?.model ?? t('common.notAvailable'),
+      hint: flight.aircraft?.reg ?? flight.aircraft?.iataType ?? t('tel.freeTier'),
     },
     {
-      label: 'Distance',
-      value: flight.distanceKm ? `${flight.distanceKm.toLocaleString()} km` : 'Not available',
-      hint: 'Great-circle estimate',
+      label: t('tel.distance'),
+      value: flight.distanceKm
+        ? `${flight.distanceKm.toLocaleString()} km`
+        : t('common.notAvailable'),
+      hint: t('tel.distanceHint'),
     },
     {
-      label: 'Last update',
+      label: t('tel.lastUpdate'),
       value: flight.lastUpdatedUtc ? relativeToNow(flight.lastUpdatedUtc, now) : '—',
-      hint: flight.source === 'live' ? 'AeroDataBox live' : 'Demo generator',
+      hint: flight.source === 'live' ? t('tel.liveSource') : t('tel.demoSource'),
     },
   ];
 

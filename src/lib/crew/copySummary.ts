@@ -15,6 +15,7 @@ import {
   toDate,
   zoneAbbreviation,
 } from '@/lib/datetime';
+import { progressText, t } from '@/lib/i18n';
 
 const MINUTE = 60_000;
 
@@ -33,7 +34,7 @@ function homeTimeLabel(
   localTimeZone: string,
 ): string {
   const offset = dayOffsetBetweenZones(iso, homeTimeZone, localTimeZone);
-  return `${formatTime(iso, homeTimeZone)} home${offset ? ` ${formatDayOffset(offset)}` : ''}`;
+  return `${formatTime(iso, homeTimeZone)} ${t('cs.homeSuffix')}${offset ? ` ${formatDayOffset(offset)}` : ''}`;
 }
 
 export function buildCrewSummary({
@@ -56,7 +57,7 @@ export function buildCrewSummary({
     );
 
   if (dated.length === 0) {
-    return 'No saved EK flights to share yet. Add a flight in EK Flight Deck.';
+    return t('cs.noFlights');
   }
 
   const nowMs = now.getTime();
@@ -80,7 +81,7 @@ export function buildCrewSummary({
     recent[0];
 
   if (!focus) {
-    return 'No saved EK flights to share yet. Add a flight in EK Flight Deck.';
+    return t('cs.noFlights');
   }
 
   const flight = focus.flight;
@@ -92,31 +93,36 @@ export function buildCrewSummary({
   const delay = flightDelayMinutes(flight);
 
   const lines: string[] = [
-    `EK flight update · ${formatDateLong(now, homeTimeZone)}`,
+    t('cs.header', { date: formatDateLong(now, homeTimeZone) }),
     '',
     `${flight.number} · ${flight.departure.airport.iata} → ${flight.arrival.airport.iata}`,
-    `${flight.departure.airport.city} to ${flight.arrival.airport.city}`,
+    t('cs.to', { from: flight.departure.airport.city, to: flight.arrival.airport.city }),
     '',
-    `Departure: ${formatDateShort(departs, depZone)} · ${formatTime(
-      departs,
-      depZone,
-    )} ${zoneAbbreviation(departs, depZone)} (${homeTimeLabel(departs, homeTimeZone, depZone)})`,
-    `Arrival:   ${formatDateShort(lands, arrZone)} · ${formatTime(
-      lands,
-      arrZone,
-    )} ${zoneAbbreviation(lands, arrZone)} (${homeTimeLabel(lands, homeTimeZone, arrZone)})`,
+    t('cs.departure', {
+      date: formatDateShort(departs, depZone),
+      time: formatTime(departs, depZone),
+      zone: zoneAbbreviation(departs, depZone),
+      home: homeTimeLabel(departs, homeTimeZone, depZone),
+    }),
+    t('cs.arrival', {
+      date: formatDateShort(lands, arrZone),
+      time: formatTime(lands, arrZone),
+      zone: zoneAbbreviation(lands, arrZone),
+      home: homeTimeLabel(lands, homeTimeZone, arrZone),
+    }),
     '',
   ];
 
-  let status = `Status: ${progress.label}`;
+  let status = t('cs.status', { status: progressText(progress.label) });
   if (progress.phase === 'air') {
-    status += ` · ${progress.percent}% of the way · ${formatCountdown(
-      progress.remainingMinutes * MINUTE,
-    )} remaining`;
+    status += t('cs.statusAir', {
+      percent: progress.percent,
+      time: formatCountdown(progress.remainingMinutes * MINUTE),
+    });
   } else if (progress.phase === 'pre' && progress.remainingMinutes > 0) {
-    status += ` · departs in ${formatCountdown(progress.remainingMinutes * MINUTE)}`;
+    status += t('cs.statusPre', { time: formatCountdown(progress.remainingMinutes * MINUTE) });
   }
-  if (delay >= 15) status += ` · ${delay} min behind schedule`;
+  if (delay >= 15) status += t('cs.statusDelay', { minutes: delay });
   lines.push(status);
 
   const nextWindow = [...windows]
@@ -131,14 +137,15 @@ export function buildCrewSummary({
     const zone = nextWindow.timeZone;
     lines.push(
       '',
-      `Next family call window: ${nextWindow.title}`,
-      `${formatDateShort(start, zone)} · ${formatTime(start, zone)}–${formatTime(
-        end,
-        zone,
-      )} ${zoneAbbreviation(start, zone)} (${formatTime(start, homeTimeZone)}–${formatTime(
-        end,
-        homeTimeZone,
-      )} home)`,
+      t('cs.nextWindow', { title: nextWindow.title }),
+      t('cs.nextWindowLine', {
+        date: formatDateShort(start, zone),
+        start: formatTime(start, zone),
+        end: formatTime(end, zone),
+        zone: zoneAbbreviation(start, zone),
+        homeStart: formatTime(start, homeTimeZone),
+        homeEnd: formatTime(end, homeTimeZone),
+      }),
     );
   }
 
@@ -152,17 +159,20 @@ export function buildCrewSummary({
     const zone = rotation.station.timeZone;
     lines.push(
       '',
-      `Layover: ${rotation.station.city} (${rotation.station.iata}) · ${formatDuration(
-        rotation.layoverMinutes,
-      )}`,
-      `Landing ${formatTime(rotation.layoverStart, zone)} → return ${formatTime(
-        rotation.layoverEnd,
-        zone,
-      )} ${zoneAbbreviation(rotation.layoverStart, zone)}`,
+      t('cs.layover', {
+        city: rotation.station.city,
+        iata: rotation.station.iata,
+        dur: formatDuration(rotation.layoverMinutes),
+      }),
+      t('cs.layoverLine', {
+        start: formatTime(rotation.layoverStart, zone),
+        end: formatTime(rotation.layoverEnd, zone),
+        zone: zoneAbbreviation(rotation.layoverStart, zone),
+      }),
     );
   }
 
-  lines.push('', 'Shared from EK Flight Deck');
+  lines.push('', t('cs.footer'));
   return lines.join('\n');
 }
 

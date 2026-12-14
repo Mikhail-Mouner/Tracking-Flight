@@ -15,6 +15,7 @@ import {
   zoneDateKey,
 } from '@/lib/datetime';
 import { FlightApiError } from '@/lib/api/errors';
+import { t } from '@/lib/i18n';
 import { hashString, mulberry32, pick, randomInt } from '@/lib/mock/random';
 
 const GATE_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
@@ -188,7 +189,7 @@ export function createMockFlight(
   options: MockFlightOptions = {},
 ): Flight {
   if (!isDateString(date)) {
-    throw new FlightApiError('INVALID_NUMBER', 'Choose a valid flight date.');
+    throw new FlightApiError('INVALID_NUMBER', t('api.err.invalidDate'));
   }
 
   const now = options.now ?? new Date();
@@ -199,7 +200,7 @@ export function createMockFlight(
   const origin = getAirport(originCode);
   const destination = getAirport(destinationCode);
   if (!origin || !destination) {
-    throw new FlightApiError('UNKNOWN', 'This route is not available in demo data.');
+    throw new FlightApiError('UNKNOWN', t('api.err.demoNoRoute'));
   }
 
   const departTime = direction === 'outbound' ? route.outDepart : route.inDepart;

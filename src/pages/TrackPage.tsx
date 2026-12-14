@@ -28,6 +28,7 @@ import { FlightProgress } from '@/components/flight/FlightProgress';
 import { TelemetryGrid } from '@/components/flight/TelemetryGrid';
 import { TimesBreakdown } from '@/components/flight/TimesBreakdown';
 import { useFlightApi } from '@/hooks/useFlightApi';
+import { useI18n } from '@/hooks/useI18n';
 import { useFlights, useSettings } from '@/hooks/useStore';
 import { useNow } from '@/hooks/useNow';
 import { formatDateShort, todayInZone, zoneDateKey } from '@/lib/datetime';
@@ -61,6 +62,7 @@ function Notice({
 }
 
 export function TrackPage() {
+  const { t } = useI18n();
   const { settings } = useSettings();
   const { flights, activeFlight, saveFlight } = useFlights();
   const { lookup, reset, result, error, isLoading } = useFlightApi();
@@ -83,11 +85,13 @@ export function TrackPage() {
     const outcome = await lookup(number, date);
     if (outcome) {
       toast({
-        title: `${outcome.flight.number} found`,
+        title: t('track.toast.found.title', { number: outcome.flight.number }),
         description:
           outcome.source === 'live'
-            ? 'Live AeroDataBox data loaded.'
-            : `Demo data loaded${outcome.fallbackReason ? ' (live unavailable)' : ''}.`,
+            ? t('track.toast.found.live')
+            : outcome.fallbackReason
+              ? t('track.toast.found.demoFallback')
+              : t('track.toast.found.demo'),
         variant: outcome.source === 'live' ? 'success' : 'info',
       });
     }
@@ -96,8 +100,10 @@ export function TrackPage() {
   const handleSave = (flight: Flight) => {
     saveFlight(flight);
     toast({
-      title: isTracked ? `${flight.number} updated` : `${flight.number} saved`,
-      description: 'Your dashboard and crew view now include this flight.',
+      title: isTracked
+        ? t('track.toast.updated.title', { number: flight.number })
+        : t('track.toast.saved.title', { number: flight.number }),
+      description: t('track.toast.saved.desc'),
       variant: 'success',
     });
   };
@@ -109,11 +115,11 @@ export function TrackPage() {
       saveFlight(outcome.flight);
     }
     toast({
-      title: `${outcome.flight.number} refreshed`,
+      title: t('track.toast.refreshed.title', { number: outcome.flight.number }),
       description:
         outcome.source === 'live'
-          ? 'Live status, gates, and times updated.'
-          : 'Demo status refreshed. Add an API key for live updates.',
+          ? t('track.toast.refreshed.live')
+          : t('track.toast.refreshed.demo'),
       variant: outcome.source === 'live' ? 'success' : 'info',
     });
   };
@@ -132,15 +138,15 @@ export function TrackPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Live lookup"
-        title="Track a flight"
-        description="Look up any Emirates flight by number and local departure date. Times appear in both airport and home time zones."
+        eyebrow={t('track.eyebrow')}
+        title={t('track.title')}
+        description={t('track.description')}
         actions={
           <Badge
             variant={settings.demoMode ? 'gold' : 'emerald'}
             dot={settings.demoMode ? 'bg-ek-gold' : 'bg-emerald-500'}
           >
-            {settings.demoMode ? 'Demo mode' : 'Live API'}
+            {settings.demoMode ? t('dash.demoMode') : t('track.liveApi')}
           </Badge>
         }
       />
@@ -152,28 +158,28 @@ export function TrackPage() {
             className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_auto] sm:items-end"
           >
             <Input
-              label="Flight number"
+              label={t('track.flightNumber')}
               placeholder="EK201"
               value={number}
               onChange={(event) => setNumber(event.target.value)}
               icon={<Search className="h-4 w-4" />}
               autoComplete="off"
               spellCheck={false}
-              hint="EK203, ek 203, or just 203"
+              hint={t('track.flightNumberHint')}
             />
             <Input
-              label="Departure date"
+              label={t('track.departureDate')}
               type="date"
               value={date}
               onChange={(event) => setDate(event.target.value)}
             />
             <Button type="submit" loading={isLoading} className="h-12">
-              <Search className="h-4 w-4" /> Look up
+              <Search className="h-4 w-4" /> {t('track.lookup')}
             </Button>
           </form>
 
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="font-semibold">Quick picks</span>
+            <span className="font-semibold">{t('track.quickPicks')}</span>
             {QUICK_NUMBERS.map((quick) => (
               <button
                 key={quick}
@@ -190,21 +196,21 @@ export function TrackPage() {
               onClick={() => setRelativeDate(0)}
               className="font-semibold underline-offset-2 hover:text-ek-red hover:underline dark:hover:text-ek-gold"
             >
-              Today
+              {t('track.today')}
             </button>
             <button
               type="button"
               onClick={() => setRelativeDate(1)}
               className="font-semibold underline-offset-2 hover:text-ek-red hover:underline dark:hover:text-ek-gold"
             >
-              Tomorrow
+              {t('track.tomorrow')}
             </button>
           </div>
 
           {flights.length > 0 ? (
             <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-sand-200 pt-3 text-[11px] dark:border-white/5">
               <span className="font-semibold text-slate-500 dark:text-slate-400">
-                On your board
+                {t('track.onYourBoard')}
               </span>
               {[...flights]
                 .sort(
@@ -226,7 +232,7 @@ export function TrackPage() {
                     )}
                   >
                     {flight.number}
-                    <span className="ml-1 font-normal text-slate-400">
+                    <span className="ms-1 font-normal text-slate-400">
                       {formatDateShort(flight.dateLocal + 'T12:00:00Z', 'UTC')}
                     </span>
                   </button>
@@ -248,10 +254,10 @@ export function TrackPage() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              {result ? 'Lookup result' : 'Saved flight'}
+              {result ? t('track.lookupResult') : t('track.savedFlight')}
             </h2>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              {isTracked ? 'Already on your board' : 'Not saved yet'}
+              {isTracked ? t('track.alreadyOnBoard') : t('track.notSaved')}
             </span>
           </div>
 
@@ -265,7 +271,7 @@ export function TrackPage() {
                   onClick={() => handleSave(displayFlight)}
                   icon={<BookmarkPlus className="h-3.5 w-3.5" />}
                 >
-                  {isTracked ? 'Update saved flight' : 'Save to my flights'}
+                  {isTracked ? t('track.updateSaved') : t('track.saveToMyFlights')}
                 </Button>
                 <Button
                   variant="secondary"
@@ -275,7 +281,7 @@ export function TrackPage() {
                   icon={<RefreshCw className="h-3.5 w-3.5" />}
                   className="border-white/25 bg-white/10 text-white hover:bg-white/15 dark:border-white/25 dark:bg-white/10 dark:text-white dark:hover:bg-white/15"
                 >
-                  Refresh live status
+                  {t('track.refreshLive')}
                 </Button>
                 <Link
                   to="/crew-view"
@@ -285,7 +291,7 @@ export function TrackPage() {
                     className: 'text-white/80 hover:bg-white/10 hover:text-white',
                   })}
                 >
-                  Crew view
+                  {t('common.crewView')}
                 </Link>
               </>
             }
@@ -298,9 +304,11 @@ export function TrackPage() {
             <Card>
               <CardHeader>
                 <div>
-                  <CardTitle>Flight details</CardTitle>
+                  <CardTitle>{t('track.flightDetails')}</CardTitle>
                   <CardDescription>
-                    {displayFlight.source === 'live' ? 'Live AeroDataBox payload' : 'Simulated demo payload'}
+                    {displayFlight.source === 'live'
+                      ? t('track.livePayload')
+                      : t('track.demoPayload')}
                   </CardDescription>
                 </div>
               </CardHeader>
@@ -313,10 +321,8 @@ export function TrackPage() {
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Scheduled vs actual</CardTitle>
-                <CardDescription>
-                  Latest known times, each formatted in its airport's zone.
-                </CardDescription>
+                <CardTitle>{t('track.scheduledVsActual')}</CardTitle>
+                <CardDescription>{t('track.scheduledVsActualDesc')}</CardDescription>
               </div>
             </CardHeader>
             <CardContent>
@@ -331,19 +337,18 @@ export function TrackPage() {
               <PlaneTakeoffIcon />
             </div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Ready when you are
+              {t('track.ready.title')}
             </h2>
             <p className="mx-auto max-w-md text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-              Try EK201 on the demo board, or enter a real Emirates flight number and
-              local departure date. Save a result to unlock history and crew view.
+              {t('track.ready.desc')}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               <Button onClick={() => setNumber('EK201')} variant="secondary" size="sm">
-                Try EK201
+                {t('track.tryEk201')}
               </Button>
               {activeFlight ? (
                 <Button onClick={() => openSaved(activeFlight)} size="sm">
-                  Open {activeFlight.number}
+                  {t('track.openFlight', { number: activeFlight.number })}
                 </Button>
               ) : null}
             </div>

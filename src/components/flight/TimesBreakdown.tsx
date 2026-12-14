@@ -1,4 +1,5 @@
 import type { Flight } from '@/types/flight';
+import { useI18n } from '@/hooks/useI18n';
 import { formatDateShort, formatTime, zoneAbbreviation } from '@/lib/datetime';
 import { cn } from '@/lib/cn';
 
@@ -9,9 +10,10 @@ export function TimesBreakdown({
   flight: Flight;
   className?: string;
 }) {
+  const { t } = useI18n();
   const rows = [
-    { key: 'departure', label: 'Departure', endpoint: flight.departure },
-    { key: 'arrival', label: 'Arrival', endpoint: flight.arrival },
+    { key: 'departure', label: t('times.departure'), endpoint: flight.departure },
+    { key: 'arrival', label: t('times.arrival'), endpoint: flight.arrival },
   ];
 
   return (
@@ -21,23 +23,23 @@ export function TimesBreakdown({
         className,
       )}
     >
-      <table className="w-full min-w-[30rem] border-collapse text-left text-sm">
+      <table className="w-full min-w-[30rem] border-collapse text-start text-sm">
         <caption className="sr-only">
-          Scheduled, estimated, and actual times for {flight.number}
+          {t('times.caption', { number: flight.number })}
         </caption>
         <thead>
           <tr className="bg-sand-50/80 text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:bg-white/[0.04] dark:text-slate-400">
             <th scope="col" className="px-3 py-2.5 font-semibold">
-              Point
+              {t('times.point')}
             </th>
             <th scope="col" className="px-3 py-2.5 font-semibold">
-              Scheduled
+              {t('times.scheduled')}
             </th>
             <th scope="col" className="px-3 py-2.5 font-semibold">
-              Estimated
+              {t('times.estimated')}
             </th>
             <th scope="col" className="px-3 py-2.5 font-semibold">
-              Actual
+              {t('times.actual')}
             </th>
           </tr>
         </thead>
@@ -60,7 +62,7 @@ export function TimesBreakdown({
                   <span className="tnum font-semibold text-slate-900 dark:text-white">
                     {formatTime(times.scheduledUtc, zone)}
                   </span>
-                  <span className="ml-1 text-[10px] text-slate-400">
+                  <span className="ms-1 text-[10px] text-slate-400">
                     {zoneAbbreviation(times.scheduledUtc, zone)}
                   </span>
                 </td>
@@ -70,7 +72,7 @@ export function TimesBreakdown({
                       <span className="tnum font-semibold text-slate-900 dark:text-white">
                         {formatTime(times.estimatedUtc, zone)}
                       </span>
-                      <span className="ml-1 text-[10px] text-slate-400">
+                      <span className="ms-1 text-[10px] text-slate-400">
                         {zoneAbbreviation(times.estimatedUtc, zone)}
                       </span>
                     </>
@@ -84,7 +86,7 @@ export function TimesBreakdown({
                       <span className="tnum font-semibold text-slate-900 dark:text-white">
                         {formatTime(times.actualUtc, zone)}
                       </span>
-                      <span className="ml-1 text-[10px] text-slate-400">
+                      <span className="ms-1 text-[10px] text-slate-400">
                         {zoneAbbreviation(times.actualUtc, zone)}
                       </span>
                     </>

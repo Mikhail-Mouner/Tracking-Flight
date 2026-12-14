@@ -33,6 +33,7 @@ import { FlightHero } from '@/components/flight/FlightHero';
 import { FlightProgress } from '@/components/flight/FlightProgress';
 import { useFlightApi } from '@/hooks/useFlightApi';
 import { useFlights, useSettings } from '@/hooks/useStore';
+import { useI18n } from '@/hooks/useI18n';
 import { useNow } from '@/hooks/useNow';
 import { buildContactWindows, contactWindowState } from '@/lib/crew/contactWindows';
 import { buildOperationalAlerts, diffFlightAlerts } from '@/lib/crew/alerts';
@@ -60,24 +61,24 @@ const WINDOW_ICONS = {
 
 const ALERT_LEVELS: Record<
   CrewAlertLevel,
-  { card: string; icon: string; label: string; badge: 'rose' | 'amber' | 'sky' }
+  { card: string; icon: string; labelKey: string; badge: 'rose' | 'amber' | 'sky' }
 > = {
   critical: {
     card: 'border-rose-200 bg-rose-50/80 dark:border-rose-900/60 dark:bg-rose-950/30',
     icon: 'text-rose-600 dark:text-rose-400',
-    label: 'Critical',
+    labelKey: 'crew.alertLevel.critical',
     badge: 'rose',
   },
   warning: {
     card: 'border-amber-200 bg-amber-50/80 dark:border-amber-900/60 dark:bg-amber-950/30',
     icon: 'text-amber-600 dark:text-amber-400',
-    label: 'Attention',
+    labelKey: 'crew.alertLevel.warning',
     badge: 'amber',
   },
   info: {
     card: 'border-sky-200 bg-sky-50/80 dark:border-sky-900/60 dark:bg-sky-950/30',
     icon: 'text-sky-600 dark:text-sky-400',
-    label: 'Info',
+    labelKey: 'crew.alertLevel.info',
     badge: 'sky',
   },
 };
@@ -108,6 +109,7 @@ function ContactWindowRow({
   now: Date;
   homeTimeZone: string;
 }) {
+  const { t } = useI18n();
   const state = contactWindowState(contactWindow, now);
   const Icon = WINDOW_ICONS[contactWindow.kind];
   const zone = contactWindow.timeZone;
@@ -134,7 +136,11 @@ function ContactWindowRow({
             variant={state === 'open' ? 'emerald' : state === 'upcoming' ? 'sky' : 'neutral'}
             dot={state === 'open' ? 'bg-emerald-500' : undefined}
           >
-            {state === 'open' ? 'Open now' : state === 'upcoming' ? 'Upcoming' : 'Closed'}
+            {state === 'open'
+              ? t('crew.window.openNow')
+              : state === 'upcoming'
+                ? t('crew.window.upcoming')
+                : t('crew.window.closed')}
           </Badge>
         </div>
         <p className="tnum mt-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -145,7 +151,7 @@ function ContactWindowRow({
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
           <span className="tnum">
-            {home.label} home
+            {home.label} {t('cs.homeSuffix')}
           </span>
           <DayOffsetBadge offset={home.offset} />
           <span className="text-slate-300 dark:text-slate-600">·</span>
@@ -168,22 +174,25 @@ function RotationCard({
   now: Date;
   homeTimeZone: string;
 }) {
+  const { t } = useI18n();
   const zone = rotation.station.timeZone;
   const phaseBadge =
     rotation.phase === 'active' ? 'gold' : rotation.phase === 'upcoming' ? 'sky' : 'neutral';
   const phaseLabel =
     rotation.phase === 'active'
-      ? `In ${rotation.station.city}`
+      ? t('crew.rotation.inCity', { city: rotation.station.city })
       : rotation.phase === 'upcoming'
-        ? `To ${rotation.station.city}`
-        : `${rotation.station.city} complete`;
+        ? t('crew.rotation.toCity', { city: rotation.station.city })
+        : t('crew.rotation.complete', { city: rotation.station.city });
   const remainingMs = new Date(rotation.layoverEnd).getTime() - now.getTime();
   const untilLabel =
     rotation.phase === 'active'
-      ? `${formatCountdown(remainingMs)} until return report`
+      ? t('crew.rotation.untilReturn', { time: formatCountdown(remainingMs) })
       : rotation.phase === 'upcoming'
-        ? `Starts ${relativeToNow(rotation.layoverStart, now)}`
-        : `Return completed ${relativeToNow(rotation.layoverEnd, now)}`;
+        ? t('crew.rotation.starts', { relative: relativeToNow(rotation.layoverStart, now) })
+        : t('crew.rotation.returnCompleted', {
+            relative: relativeToNow(rotation.layoverEnd, now),
+          });
 
   return (
     <Card>
@@ -191,7 +200,7 @@ function RotationCard({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-ek-red dark:text-ek-gold">
-              Layover rotation
+              {t('crew.rotation.eyebrow')}
             </p>
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
               {rotation.station.city}{' '}
@@ -199,7 +208,9 @@ function RotationCard({
             </h3>
             <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
               {rotation.outbound.number} → {rotation.inbound.number} ·{' '}
-              {formatDuration(rotation.layoverMinutes)} on the ground
+              {t('crew.rotation.ground', {
+                dur: formatDuration(rotation.layoverMinutes),
+              })}
             </p>
           </div>
           <Badge variant={phaseBadge} dot={rotation.phase === 'active' ? 'bg-ek-gold' : undefined}>
@@ -214,7 +225,7 @@ function RotationCard({
           </div>
           <div
             role="progressbar"
-            aria-label={`Layover progress in ${rotation.station.city}`}
+            aria-label={t('crew.rotation.progressAria', { city: rotation.station.city })}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={rotation.progress}
@@ -235,14 +246,14 @@ function RotationCard({
         <div className="mt-4 grid grid-cols-2 gap-2.5">
           <div className="rounded-xl border border-sand-200 p-3 dark:border-white/5">
             <p className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-slate-400">
-              <PlaneLanding className="h-3 w-3" /> Landed
+              <PlaneLanding className="h-3 w-3" /> {t('crew.rotation.landed')}
             </p>
             <p className="tnum mt-1 text-sm font-bold text-slate-900 dark:text-white">
               {formatTime(rotation.layoverStart, zone)}{' '}
               {zoneAbbreviation(rotation.layoverStart, zone)}
             </p>
             <p className="tnum mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-              {formatTime(rotation.layoverStart, homeTimeZone)} home{' '}
+              {formatTime(rotation.layoverStart, homeTimeZone)} {t('cs.homeSuffix')}{' '}
               <DayOffsetBadge
                 offset={dayOffsetBetweenZones(
                   rotation.layoverStart,
@@ -254,14 +265,14 @@ function RotationCard({
           </div>
           <div className="rounded-xl border border-sand-200 p-3 dark:border-white/5">
             <p className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-slate-400">
-              <Plane className="h-3 w-3 rotate-45" /> Return
+              <Plane className="h-3 w-3 rotate-45" /> {t('crew.rotation.return')}
             </p>
             <p className="tnum mt-1 text-sm font-bold text-slate-900 dark:text-white">
               {formatTime(rotation.layoverEnd, zone)}{' '}
               {zoneAbbreviation(rotation.layoverEnd, zone)}
             </p>
             <p className="tnum mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-              {formatTime(rotation.layoverEnd, homeTimeZone)} home{' '}
+              {formatTime(rotation.layoverEnd, homeTimeZone)} {t('cs.homeSuffix')}{' '}
               <DayOffsetBadge
                 offset={dayOffsetBetweenZones(
                   rotation.layoverEnd,
@@ -275,7 +286,10 @@ function RotationCard({
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <span>
-            Return {rotation.inbound.number} · {rotation.inbound.arrival.airport.iata}
+            {t('crew.rotation.returnLine', {
+              number: rotation.inbound.number,
+              iata: rotation.inbound.arrival.airport.iata,
+            })}
           </span>
           <span className="font-semibold text-slate-700 dark:text-slate-200">
             {flightProgress(rotation.inbound, now).label}
@@ -287,6 +301,7 @@ function RotationCard({
 }
 
 export function CrewViewPage() {
+  const { t } = useI18n();
   const { flights, activeFlight, activeFlightId, saveFlights, loadDemoData } = useFlights();
   const { settings } = useSettings();
   const { toast } = useToast();
@@ -379,10 +394,10 @@ export function CrewViewPage() {
   const handleCopy = async () => {
     const copied = await copyTextToClipboard(summaryText);
     toast({
-      title: copied ? 'Summary copied' : 'Could not copy',
+      title: copied ? t('crew.toast.copied.title') : t('crew.toast.copyFailed.title'),
       description: copied
-        ? 'Paste it into your family chat with times in both zones.'
-        : 'Select the summary text and copy it manually.',
+        ? t('crew.toast.copied.desc')
+        : t('crew.toast.copyFailed.desc'),
       variant: copied ? 'success' : 'error',
     });
   };
@@ -390,8 +405,8 @@ export function CrewViewPage() {
   const handleRefresh = async () => {
     if (!refreshTargets.length) {
       toast({
-        title: 'Nothing to refresh',
-        description: 'Save an upcoming or active flight first.',
+        title: t('crew.toast.nothing.title'),
+        description: t('crew.toast.nothing.desc'),
         variant: 'info',
       });
       return;
@@ -424,12 +439,22 @@ export function CrewViewPage() {
 
     setRefreshing(false);
     toast({
-      title: `Refreshed ${updates.length} flight${updates.length === 1 ? '' : 's'}`,
+      title: t(
+        updates.length === 1
+          ? 'crew.toast.refreshed.title.one'
+          : 'crew.toast.refreshed.title.other',
+        { count: updates.length },
+      ),
       description: changes.length
-        ? `${changes.length} change${changes.length === 1 ? '' : 's'} found: gates, times, or status.`
+        ? t(
+            changes.length === 1
+              ? 'crew.toast.refreshed.changes.one'
+              : 'crew.toast.refreshed.changes.other',
+            { count: changes.length },
+          )
         : liveCount
-          ? 'Live data checked. Nothing changed in the saved plan.'
-          : 'Demo data checked. Nothing changed in the simulated plan.',
+          ? t('crew.toast.refreshed.live')
+          : t('crew.toast.refreshed.demo'),
       variant: changes.length ? 'warning' : 'success',
     });
   };
@@ -438,21 +463,21 @@ export function CrewViewPage() {
     return (
       <div className="space-y-5">
         <PageHeader
-          eyebrow="Crew view"
-          title="Layover & contact plan"
-          description="A family-friendly view of layovers, quiet call windows, and the small changes that matter."
+          eyebrow={t('crew.eyebrow')}
+          title={t('crew.title')}
+          description={t('crew.description.empty')}
         />
         <EmptyState
           icon={Users}
-          title="Crew view needs a saved flight"
-          description="Save a flight to unlock layover timings, family call windows, operational alerts, and a copy-ready summary."
+          title={t('crew.empty.title')}
+          description={t('crew.empty.desc')}
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button onClick={loadDemoData}>
-                <Users className="h-4 w-4" /> Load demo rotation
+                <Users className="h-4 w-4" /> {t('common.loadDemoRotation')}
               </Button>
               <Link to="/track" className={buttonStyles({ variant: 'secondary' })}>
-                Track a flight
+                {t('common.trackFlight')}
               </Link>
             </div>
           }
@@ -464,16 +489,16 @@ export function CrewViewPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Crew view"
-        title="Layover & contact plan"
-        description="Built around the crew member's actual flying: layover rest, family call windows, and changes found on refresh."
+        eyebrow={t('crew.eyebrow')}
+        title={t('crew.title')}
+        description={t('crew.description')}
         actions={
           <>
             <Badge
               variant={settings.demoMode ? 'gold' : 'emerald'}
               dot={settings.demoMode ? 'bg-ek-gold' : 'bg-emerald-500'}
             >
-              {settings.demoMode ? 'Demo rotation' : 'Live rotation'}
+              {settings.demoMode ? t('crew.demoRotation') : t('crew.liveRotation')}
             </Badge>
             <Button
               variant="secondary"
@@ -482,7 +507,7 @@ export function CrewViewPage() {
               loading={refreshing}
               icon={<RefreshCw className="h-3.5 w-3.5" />}
             >
-              Refresh flights
+              {t('crew.refreshFlights')}
             </Button>
             <Button
               variant="gold"
@@ -490,23 +515,23 @@ export function CrewViewPage() {
               onClick={handleCopy}
               icon={<ClipboardCopy className="h-3.5 w-3.5" />}
             >
-              Copy summary
+              {t('crew.copySummary')}
             </Button>
           </>
         }
       />
 
       {focusFlight ? (
-        <section className="space-y-3" aria-label="Flight in focus">
+        <section className="space-y-3" aria-label={t('a11y.flightInFocus')}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Flight in focus
+              {t('dash.flightInFocus')}
             </h2>
             <Link
               to="/track"
               className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 transition hover:text-ek-red dark:text-slate-400 dark:hover:text-ek-gold"
             >
-              Update times <ArrowRight className="h-3.5 w-3.5" />
+              {t('crew.updateTimes')} <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
           <FlightHero flight={focusFlight} />
@@ -518,9 +543,9 @@ export function CrewViewPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Crew alerts</CardTitle>
+              <CardTitle>{t('crew.alerts.title')}</CardTitle>
               <CardDescription>
-                Departures, layovers, and changes since the last refresh.
+                {t('crew.alerts.desc')}
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -531,7 +556,7 @@ export function CrewViewPage() {
                   size="sm"
                   onClick={() => setRefreshAlerts([])}
                 >
-                  Clear updates
+                  {t('crew.clearUpdates')}
                 </Button>
               ) : null}
             </div>
@@ -566,16 +591,16 @@ export function CrewViewPage() {
                               return next;
                             })
                           }
-                          aria-label={`Dismiss ${alert.title}`}
+                          aria-label={t('crew.dismiss', { title: alert.title })}
                           className="rounded-md p-1 text-slate-400 transition hover:bg-white/60 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
-                        <Badge variant={tone.badge}>{tone.label}</Badge>
-                        <span className="capitalize">{alert.kind}</span>
-                        {alert.flightId ? <span>Flight saved on board</span> : null}
+                        <Badge variant={tone.badge}>{t(tone.labelKey)}</Badge>
+                        <span className="capitalize">{t(`crew.kind.${alert.kind}`)}</span>
+                        {alert.flightId ? <span>{t('crew.savedOnBoard')}</span> : null}
                       </div>
                     </div>
                   </li>
@@ -590,16 +615,18 @@ export function CrewViewPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Family call windows</CardTitle>
+              <CardTitle>{t('crew.windows.title')}</CardTitle>
               <CardDescription>
-                Times that respect report, rest, and decompression.
+                {t('crew.windows.desc')}
               </CardDescription>
             </div>
             <Badge
               variant={openWindows ? 'emerald' : 'neutral'}
               dot={openWindows ? 'bg-emerald-500' : undefined}
             >
-              {openWindows ? `${openWindows} open` : 'None open'}
+              {openWindows
+                ? t('crew.windows.open', { count: openWindows })
+                : t('crew.windows.noneOpen')}
             </Badge>
           </CardHeader>
           <CardContent>
@@ -618,11 +645,10 @@ export function CrewViewPage() {
               <div className="rounded-xl border border-dashed border-sand-300 p-5 text-center dark:border-slate-700">
                 <CalendarClock className="mx-auto h-6 w-6 text-slate-400" />
                 <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  No call windows yet
+                  {t('crew.windows.empty.title')}
                 </p>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Windows appear in the 72 hours before departure, around landing,
-                  and during layovers.
+                  {t('crew.windows.empty.desc')}
                 </p>
               </div>
             )}
@@ -632,10 +658,10 @@ export function CrewViewPage() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Layover rotations
+              {t('crew.rotations.title')}
             </h2>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Outbound + return within 48 hours
+              {t('crew.rotations.subtitle')}
             </span>
           </div>
           {rotations.length ? (
@@ -652,11 +678,10 @@ export function CrewViewPage() {
               <CardContent className="py-8 text-center">
                 <Moon className="mx-auto h-6 w-6 text-slate-400" />
                 <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  No layover pairing yet
+                  {t('crew.rotations.empty.title')}
                 </p>
                 <p className="mx-auto mt-1 max-w-sm text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Save an outbound leg and its return from the same station to see the
-                  layover plan.
+                  {t('crew.rotations.empty.desc')}
                 </p>
               </CardContent>
             </Card>
@@ -667,9 +692,9 @@ export function CrewViewPage() {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Family summary</CardTitle>
+            <CardTitle>{t('crew.summary.title')}</CardTitle>
             <CardDescription>
-              A copy-ready message with both zones and the next call window.
+              {t('crew.summary.desc')}
             </CardDescription>
           </div>
           <Button
@@ -678,7 +703,7 @@ export function CrewViewPage() {
             onClick={handleCopy}
             icon={<ClipboardCopy className="h-3.5 w-3.5" />}
           >
-            Copy
+            {t('common.copy')}
           </Button>
         </CardHeader>
         <CardContent>

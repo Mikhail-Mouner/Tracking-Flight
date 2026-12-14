@@ -28,7 +28,7 @@ export function TimeInZone({
   const zoneShort = timeZone.split('/').pop()?.replaceAll('_', ' ') ?? timeZone;
 
   return (
-    <div className={cn(align === 'right' && 'text-right', className)}>
+    <div className={cn(align === 'right' && 'text-end', className)}>
       <div
         className={cn(
           'text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500',

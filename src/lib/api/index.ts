@@ -12,6 +12,7 @@ import { fetchAeroDataBoxFlight } from '@/lib/api/aerodatabox';
 import { createMockFlight } from '@/lib/mock/generate';
 import { getCachedFlight, cacheFlight } from '@/lib/api/cache';
 import { hashString } from '@/lib/mock/random';
+import { t } from '@/lib/i18n';
 
 const envKey =
   typeof import.meta !== 'undefined'
@@ -47,7 +48,7 @@ export async function lookupFlight(options: LookupOptions): Promise<LookupResult
     throw new FlightApiError('INVALID_NUMBER', normalized.error);
   }
   if (!isValidDate(options.date)) {
-    throw new FlightApiError('INVALID_NUMBER', 'Choose a valid flight date.');
+    throw new FlightApiError('INVALID_NUMBER', t('api.err.invalidDate'));
   }
 
   const number = normalized.value;
@@ -64,7 +65,7 @@ export async function lookupFlight(options: LookupOptions): Promise<LookupResult
       flight,
       source: 'mock',
       notice: options.demoMode
-        ? 'Demo mode is on — showing realistic simulated data. Turn it off in Settings to use live data.'
+        ? t('api.notice.demoOn')
         : noticeForCode('MISSING_KEY'),
     };
   }

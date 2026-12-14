@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useI18n } from '@/hooks/useI18n';
 import { cn } from '@/lib/cn';
 
 export interface DrawerProps {
@@ -23,6 +24,7 @@ export function Drawer({
   footer,
   className,
 }: DrawerProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -60,7 +62,7 @@ export function Drawer({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'relative flex h-full w-full max-w-lg animate-slide-in-right flex-col border-l border-white/10 bg-sand-50 shadow-2xl outline-none dark:bg-ink-950',
+          'relative flex h-full w-full max-w-lg animate-slide-in-right flex-col border-s border-white/10 bg-sand-50 shadow-2xl outline-none dark:bg-ink-950 rtl:animate-slide-in-left',
           className,
         )}
       >
@@ -76,7 +78,7 @@ export function Drawer({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close details"
+            aria-label={t('ui.closeDetails')}
             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-sand-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
           >
             <X className="h-5 w-5" />

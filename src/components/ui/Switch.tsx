@@ -1,3 +1,4 @@
+import { useI18n } from '@/hooks/useI18n';
 import { cn } from '@/lib/cn';
 
 export interface SwitchProps {
@@ -17,6 +18,7 @@ export function Switch({
   disabled,
   id,
 }: SwitchProps) {
+  const { t } = useI18n();
   return (
     <div className="flex items-start justify-between gap-4">
       {label || description ? (
@@ -41,7 +43,7 @@ export function Switch({
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={label ?? 'Toggle'}
+        aria-label={label ?? t('ui.toggle')}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
         className={cn(
@@ -52,7 +54,7 @@ export function Switch({
         <span
           className={cn(
             'inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform',
-            checked ? 'translate-x-6' : 'translate-x-1',
+            checked ? 'translate-x-6 rtl:-translate-x-6' : 'translate-x-1 rtl:-translate-x-1',
           )}
         />
       </button>

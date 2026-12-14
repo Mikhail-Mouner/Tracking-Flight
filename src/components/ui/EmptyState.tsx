@@ -24,7 +24,7 @@ export function EmptyState({
         className,
       )}
     >
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-ek-red/10 text-ek-red dark:bg-ek-gold/15 dark:text-ek-gold">
+      <div className="mb-4 flex h-14 w-14 animate-float items-center justify-center rounded-2xl bg-ek-red/10 text-ek-red dark:bg-ek-gold/15 dark:text-ek-gold">
         <Icon className="h-7 w-7" />
       </div>
       <h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>

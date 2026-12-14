@@ -1,5 +1,6 @@
 import { Clock3 } from 'lucide-react';
 import { useNow } from '@/hooks/useNow';
+import { useI18n } from '@/hooks/useI18n';
 import { useSettings } from '@/hooks/useStore';
 import {
   formatClock,
@@ -9,6 +10,7 @@ import {
 import { cn } from '@/lib/cn';
 
 export function HomeClock({ className }: { className?: string }) {
+  const { t } = useI18n();
   const { settings } = useSettings();
   const now = useNow(1_000);
   const timeZone = settings.homeTimeZone;
@@ -26,7 +28,7 @@ export function HomeClock({ className }: { className?: string }) {
           </span>
         </div>
         <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-          Home · {formatDateShort(now, timeZone)}
+          {t('clock.home')} · {formatDateShort(now, timeZone)}
         </div>
       </div>
     </div>
