@@ -27,12 +27,15 @@
     <script>
       (function () {
         try {
-          var raw = localStorage.getItem('ekflight.data.v1');
-          var language = 'en';
-          if (raw) {
-            var parsed = JSON.parse(raw);
-            if (parsed && parsed.settings && parsed.settings.language === 'ar') {
-              language = 'ar';
+          var preference = localStorage.getItem('ekflight.language');
+          var language = preference === 'ar' ? 'ar' : 'en';
+          if (!preference) {
+            var raw = localStorage.getItem('ekflight.data.v1');
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && parsed.settings && parsed.settings.language === 'ar') {
+                language = 'ar';
+              }
             }
           }
           var root = document.documentElement;
@@ -43,8 +46,8 @@
         }
       })();
     </script>
-    <script type="module" crossorigin src="/Tracking-Flight/assets/index-lRwEoeOm.js"></script>
-    <link rel="stylesheet" crossorigin href="/Tracking-Flight/assets/index-CV_8pMWf.css">
+    <script type="module" crossorigin src="/Tracking-Flight/assets/index-DWjLgTCn.js"></script>
+    <link rel="stylesheet" crossorigin href="/Tracking-Flight/assets/index-DY5p-wH4.css">
   </head>
   <body>
     <div id="root"></div>
