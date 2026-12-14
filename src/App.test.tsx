@@ -1,10 +1,44 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@/App';
 import { StoreProvider } from '@/hooks/StoreProvider';
 import { ToastProvider } from '@/components/ui/Toast';
-import { DATA_KEY, STORAGE_KEY } from '@/lib/storage';
+
+const cloud = vi.hoisted(() => ({
+  data: null as unknown,
+  failAuth: false,
+}));
+
+vi.mock('@/lib/cloudStorage', () => ({
+  ensureAnonymousUser: async () => {
+    if (cloud.failAuth) throw new Error('Cloud unavailable');
+    return { uid: 'anon-test-user' };
+  },
+  subscribeCloudData: (
+    _uid: string,
+    onData: (snapshot: {
+      data: unknown;
+      fromCache: boolean;
+      hasPendingWrites: boolean;
+    }) => void,
+  ) => {
+    queueMicrotask(() =>
+      onData({
+        data: cloud.data,
+        fromCache: false,
+        hasPendingWrites: false,
+      }),
+    );
+    return () => undefined;
+  },
+  saveCloudData: async (_uid: string, data: unknown) => {
+    cloud.data = data;
+  },
+  deleteCloudData: async () => undefined,
+  cloudErrorMessage: (error: unknown) =>
+    error instanceof Error ? error.message : 'Cloud error',
+}));
 
 function renderApp(path: string) {
   return render(
@@ -21,12 +55,14 @@ function renderApp(path: string) {
 describe('app routes', () => {
   beforeEach(() => {
     localStorage.clear();
+    cloud.data = null;
+    cloud.failAuth = false;
   });
 
-  it('renders the dashboard with the seeded demo rotation', () => {
+  it('renders the dashboard with the seeded demo rotation', async () => {
     renderApp('/');
     expect(
-      screen.getByRole('heading', { name: /flight in focus/i }),
+      await screen.findByRole('heading', { name: /flight in focus/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: /route on the globe/i }),
@@ -34,101 +70,61 @@ describe('app routes', () => {
     expect(screen.getAllByText('EK201').length).toBeGreaterThan(0);
   });
 
-  it('renders the crew view with layovers and contact windows', () => {
+  it('renders the crew view with layovers and contact windows', async () => {
     renderApp('/crew-view');
     expect(
-      screen.getByRole('heading', { name: /layover & contact plan/i }),
+      await screen.findByRole('heading', { name: /layover & contact plan/i }),
     ).toBeInTheDocument();
     expect(screen.getByText('Family call windows')).toBeInTheDocument();
     expect(screen.getByText('Layover rotations')).toBeInTheDocument();
     expect(screen.getByText('Copy summary')).toBeInTheDocument();
   });
 
-  it('renders a friendly not-found page', () => {
+  it('renders a friendly not-found page', async () => {
     renderApp('/does-not-exist');
     expect(
-      screen.getByRole('heading', { name: /this gate doesn't exist/i }),
+      await screen.findByRole('heading', { name: /this gate doesn't exist/i }),
     ).toBeInTheDocument();
   });
 
-  it('switches to Arabic from settings and persists the choice', async () => {
+  it('switches to Arabic from settings and persists the choice to Firebase', async () => {
     renderApp('/settings');
-    fireEvent.click(screen.getByRole('button', { name: 'العربية' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'العربية' }));
 
     await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
     expect(document.documentElement.lang).toBe('ar');
     expect(screen.getByText('اللغة')).toBeInTheDocument();
 
     await waitFor(() => {
-      const raw = JSON.parse(localStorage.getItem('ekflight.data.v1') ?? '{}');
-      expect(raw.settings.language).toBe('ar');
+      const data = cloud.data as { settings?: { language?: string } } | null;
+      expect(data?.settings?.language).toBe('ar');
     });
   });
 
   it('toggles the interface language from the top bar', async () => {
     renderApp('/');
-    fireEvent.click(screen.getByRole('button', { name: 'Switch language' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Switch language' }),
+    );
 
     await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
     expect(document.documentElement.lang).toBe('ar');
   });
 
-  it('shows a banner when file mode is unsupported but a mirror exists', async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ mode: 'file', fileName: 'crew-data.json', mirror: true }),
-    );
-    localStorage.setItem(
-      DATA_KEY,
-      JSON.stringify({
-        version: 1,
-        settings: {
-          version: 1,
-          homeTimeZone: 'Asia/Dubai',
-          theme: 'system',
-          language: 'en',
-          demoMode: true,
-          includeKeyInExport: false,
-        },
-        flights: [],
-        activeFlightId: null,
-        seededDemo: true,
-        updatedAt: new Date().toISOString(),
-      }),
-    );
-
+  it('shows the cloud gate when sign-in fails and retries', async () => {
+    cloud.failAuth = true;
     renderApp('/');
 
     expect(
-      await screen.findByText(/File storage is not available in this browser/i),
+      await screen.findByRole('heading', { name: /connecting to the cloud/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /Storage settings/i }),
-    ).toBeInTheDocument();
-  });
+    expect(screen.getByText(/cloud unavailable/i)).toBeInTheDocument();
 
-  it('gates file mode without a mirror and can start with browser storage', async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ mode: 'file', fileName: 'crew-data.json', mirror: true }),
-    );
-    renderApp('/');
+    cloud.failAuth = false;
+    fireEvent.click(screen.getByRole('button', { name: /retry sync/i }));
 
     expect(
-      await screen.findByRole('heading', { name: /reconnect your data file/i }),
+      await screen.findByRole('heading', { name: /flight in focus/i }),
     ).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /start with browser storage/i }),
-    );
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole('heading', { name: /flight in focus/i }),
-      ).toBeInTheDocument(),
-    );
-
-    const config = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    expect(config.mode).toBe('local');
   });
 });

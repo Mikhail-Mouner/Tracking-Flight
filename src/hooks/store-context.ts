@@ -3,15 +3,8 @@ import type { Flight, TrackedFlight } from '@/types/flight';
 import type { ImportPreview, Settings } from '@/types/settings';
 import type { StorageState } from '@/types/storage';
 
-export type StorageSwitchAction = 'copy' | 'move';
-
 export interface StorageActions {
-  connectStorageHandle: (
-    handle: FileSystemFileHandle,
-    options: { source: 'current' | 'file'; action: StorageSwitchAction },
-  ) => Promise<void>;
-  reconnectStorageFile: () => Promise<'load' | 'write'>;
-  disconnectStorageFile: (action: StorageSwitchAction) => Promise<void>;
+  retryCloud: () => Promise<void>;
   flushStorage: () => Promise<void>;
 }
 

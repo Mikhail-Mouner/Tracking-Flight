@@ -16,19 +16,11 @@ export function useSettings() {
 }
 
 export function useStorage() {
-  const {
-    storage,
-    connectStorageHandle,
-    reconnectStorageFile,
-    disconnectStorageFile,
-    flushStorage,
-  } = useStore();
+  const { storage, retryCloud, flushStorage } = useStore();
 
   return {
     storage,
-    connectStorageHandle,
-    reconnectStorageFile,
-    disconnectStorageFile,
+    retryCloud,
     flushStorage,
   };
 }

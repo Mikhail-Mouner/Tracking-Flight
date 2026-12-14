@@ -1,62 +1,51 @@
 import type { AppData } from '@/types/settings';
-import { saveAppData } from '@/lib/storage';
-import {
-  fileErrorMessage,
-  isMissingFileError,
-  writeDataFile,
-} from '@/lib/fileSystemAccess';
+import { cloudErrorMessage, saveCloudData } from '@/lib/cloudStorage';
 
-export type FilePersistenceEvent =
+export type CloudPersistenceEvent =
   | { state: 'saving' }
-  | { state: 'saved' }
-  | { state: 'error'; error: string; missing: boolean };
+  | { state: 'saved'; updatedAt: string }
+  | { state: 'error'; error: string };
 
-export interface FilePersistenceOptions {
+export interface CloudPersistenceOptions {
   delay?: number;
-  onEvent?: (event: FilePersistenceEvent) => void;
+  onEvent?: (event: CloudPersistenceEvent) => void;
+  save?: (uid: string, data: AppData) => Promise<void>;
 }
 
-export class FilePersistence {
-  private handle: FileSystemFileHandle | null = null;
-  private mirror = true;
+export class CloudPersistence {
+  private uid: string | null = null;
   private latest: AppData | null = null;
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private chain: Promise<void> = Promise.resolve();
   private readonly delay: number;
-  private readonly onEvent?: (event: FilePersistenceEvent) => void;
+  private readonly onEvent?: (event: CloudPersistenceEvent) => void;
+  private readonly saveFn: (uid: string, data: AppData) => Promise<void>;
 
-  constructor(options: FilePersistenceOptions = {}) {
+  constructor(options: CloudPersistenceOptions = {}) {
     this.delay = options.delay ?? 500;
     this.onEvent = options.onEvent;
+    this.saveFn = options.save ?? saveCloudData;
   }
 
-  attach(handle: FileSystemFileHandle, options: { mirror: boolean }): void {
+  attach(uid: string): void {
     this.clearTimer();
-    this.handle = handle;
-    this.mirror = options.mirror;
-    this.latest = null;
-    this.dirty = false;
+    this.uid = uid;
   }
 
   detach(): void {
     this.clearTimer();
-    this.handle = null;
+    this.uid = null;
     this.latest = null;
     this.dirty = false;
   }
 
-  setMirror(mirror: boolean): void {
-    this.mirror = mirror;
-  }
-
   isAttached(): boolean {
-    return this.handle !== null;
+    return this.uid !== null;
   }
 
   save(data: AppData): void {
-    if (this.mirror) saveAppData(data);
-    if (!this.handle) return;
+    if (!this.uid) return;
     this.latest = data;
     this.dirty = true;
     this.clearTimer();
@@ -69,20 +58,19 @@ export class FilePersistence {
   flush(): Promise<void> {
     this.clearTimer();
     const run = async () => {
-      while (this.dirty && this.handle) {
-        const handle = this.handle;
+      while (this.dirty && this.uid) {
+        const uid = this.uid;
         const data = this.latest;
         if (!data) break;
         this.dirty = false;
         this.onEvent?.({ state: 'saving' });
         try {
-          await writeDataFile(handle, data);
-          this.onEvent?.({ state: 'saved' });
+          await this.saveFn(uid, data);
+          this.onEvent?.({ state: 'saved', updatedAt: data.updatedAt });
         } catch (error) {
           this.onEvent?.({
             state: 'error',
-            error: fileErrorMessage(error),
-            missing: isMissingFileError(error),
+            error: cloudErrorMessage(error),
           });
           if (!this.dirty) {
             this.latest = data;

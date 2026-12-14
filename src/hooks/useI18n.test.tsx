@@ -1,9 +1,30 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '@/hooks/StoreProvider';
 import { useI18n } from '@/hooks/useI18n';
 import { useStore } from '@/hooks/useStore';
+
+vi.mock('@/lib/cloudStorage', () => ({
+  ensureAnonymousUser: async () => ({ uid: 'test-user' }),
+  subscribeCloudData: (
+    _uid: string,
+    onData: (snapshot: {
+      data: unknown;
+      fromCache: boolean;
+      hasPendingWrites: boolean;
+    }) => void,
+  ) => {
+    queueMicrotask(() =>
+      onData({ data: null, fromCache: false, hasPendingWrites: false }),
+    );
+    return () => undefined;
+  },
+  saveCloudData: async () => undefined,
+  deleteCloudData: async () => undefined,
+  cloudErrorMessage: (error: unknown) =>
+    error instanceof Error ? error.message : 'Cloud error',
+}));
 
 function wrapper({ children }: { children: ReactNode }) {
   return <StoreProvider>{children}</StoreProvider>;
@@ -20,9 +41,10 @@ describe('useI18n', () => {
     document.documentElement.dir = 'ltr';
   });
 
-  it('returns English and ltr by default', () => {
+  it('returns English and ltr by default', async () => {
     const { result } = renderHook(useTestHook, { wrapper });
 
+    await waitFor(() => expect(result.current).not.toBeNull());
     expect(result.current.i18n.language).toBe('en');
     expect(result.current.i18n.dir).toBe('ltr');
     expect(result.current.i18n.t('nav.dashboard')).toBe('Dashboard');
@@ -31,6 +53,7 @@ describe('useI18n', () => {
   it('switches to Arabic and rtl, syncing the document', async () => {
     const { result } = renderHook(useTestHook, { wrapper });
 
+    await waitFor(() => expect(result.current).not.toBeNull());
     act(() => result.current.store.updateSettings({ language: 'ar' }));
 
     await waitFor(() => expect(result.current.i18n.language).toBe('ar'));
@@ -40,7 +63,7 @@ describe('useI18n', () => {
     expect(document.documentElement.lang).toBe('ar');
   });
 
-  it('falls back to English for an unsupported stored language', () => {
+  it('falls back to English for an unsupported stored language', async () => {
     localStorage.setItem(
       'ekflight.data.v1',
       JSON.stringify({
@@ -54,6 +77,7 @@ describe('useI18n', () => {
 
     const { result } = renderHook(useTestHook, { wrapper });
 
+    await waitFor(() => expect(result.current).not.toBeNull());
     expect(result.current.i18n.language).toBe('en');
     expect(result.current.i18n.dir).toBe('ltr');
   });

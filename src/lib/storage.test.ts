@@ -7,11 +7,9 @@ import {
   clearAppData,
   createDefaultData,
   defaultSettings,
-  loadAppData,
   parseAppData,
   readLanguagePreference,
   readStoredAppData,
-  saveAppData,
   writeLanguagePreference,
 } from '@/lib/storage';
 
@@ -73,30 +71,24 @@ describe('parseAppData', () => {
   });
 });
 
-describe('local app data helpers', () => {
-  it('round-trips through localStorage', () => {
+describe('legacy local data helpers', () => {
+  it('reads legacy data for one-time migration', () => {
     const data = sampleData();
-    expect(saveAppData(data)).toBe(true);
+    localStorage.setItem(DATA_KEY, JSON.stringify(data));
     expect(readStoredAppData()).toEqual(data);
-    expect(loadAppData().flights).toHaveLength(data.flights.length);
   });
 
-  it('returns null or defaults for missing and invalid data', () => {
+  it('returns null for missing and invalid legacy data', () => {
     expect(readStoredAppData()).toBeNull();
-    expect(loadAppData().flights).toEqual([]);
 
     localStorage.setItem(DATA_KEY, JSON.stringify({ nope: true }));
     expect(readStoredAppData()).toBeNull();
-    expect(loadAppData().settings.version).toBe(1);
   });
 
-  it('clears stored app data', () => {
-    saveAppData(sampleData());
+  it('clears legacy data after migration', () => {
+    localStorage.setItem(DATA_KEY, JSON.stringify(sampleData()));
     clearAppData();
     expect(localStorage.getItem(DATA_KEY)).toBeNull();
-    expect(loadAppData()).toEqual(
-      expect.objectContaining({ flights: [], activeFlightId: null }),
-    );
     expect(createDefaultData().flights).toEqual([]);
   });
 });

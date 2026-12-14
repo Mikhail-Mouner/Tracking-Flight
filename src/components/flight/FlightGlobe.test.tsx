@@ -1,9 +1,30 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoreProvider } from '@/hooks/StoreProvider';
 import { FlightGlobe } from '@/components/flight/FlightGlobe';
 import { emiratesLeg } from '@/test/fixtures';
 import type { Flight } from '@/types/flight';
+
+vi.mock('@/lib/cloudStorage', () => ({
+  ensureAnonymousUser: async () => ({ uid: 'test-user' }),
+  subscribeCloudData: (
+    _uid: string,
+    onData: (snapshot: {
+      data: unknown;
+      fromCache: boolean;
+      hasPendingWrites: boolean;
+    }) => void,
+  ) => {
+    queueMicrotask(() =>
+      onData({ data: null, fromCache: false, hasPendingWrites: false }),
+    );
+    return () => undefined;
+  },
+  saveCloudData: async () => undefined,
+  deleteCloudData: async () => undefined,
+  cloudErrorMessage: (error: unknown) =>
+    error instanceof Error ? error.message : 'Cloud error',
+}));
 
 const flight = emiratesLeg({
   number: 'EK201',
@@ -25,11 +46,11 @@ describe('FlightGlobe', () => {
     localStorage.clear();
   });
 
-  it('shows the globe heading, route, and legend', () => {
+  it('shows the globe heading, route, and legend', async () => {
     renderGlobe(flight);
 
     expect(
-      screen.getByRole('heading', { name: /route on the globe/i }),
+      await screen.findByRole('heading', { name: /route on the globe/i }),
     ).toBeInTheDocument();
     expect(screen.getByText('EK201')).toBeInTheDocument();
     expect(document.body.textContent).toContain('DXB → JFK');
@@ -39,19 +60,21 @@ describe('FlightGlobe', () => {
     expect(screen.getByText('Arrival')).toBeInTheDocument();
   });
 
-  it('toggles the auto-rotation control', () => {
+  it('toggles the auto-rotation control', async () => {
     renderGlobe(flight);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pause rotation' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Pause rotation' }),
+    );
 
     expect(
       screen.getByRole('button', { name: 'Start rotation' }),
     ).toBeInTheDocument();
   });
 
-  it('shows a hint when there is no active route', () => {
+  it('shows a hint when there is no active route', async () => {
     renderGlobe(null);
 
-    expect(screen.getByText(/no active route/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no active route/i)).toBeInTheDocument();
   });
 });

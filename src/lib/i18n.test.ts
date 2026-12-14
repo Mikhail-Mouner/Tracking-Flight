@@ -82,37 +82,40 @@ describe('monthName', () => {
   });
 });
 
-describe('storage translations', () => {
+describe('cloud translations', () => {
   const keys = [
-    'set.storage.title',
-    'set.storage.local',
-    'set.storage.file',
-    'set.storage.unsupported',
-    'set.storage.status.connected',
-    'set.storage.status.needsPermission',
-    'set.storage.create',
-    'set.storage.open',
-    'set.storage.reconnect',
-    'set.storage.moveWarn',
-    'set.storage.existing.invalid',
-    'set.storage.banner.needsPermission',
-    'set.storage.gate.title',
+    'set.cloud.title',
+    'set.cloud.desc',
+    'set.cloud.account',
+    'set.cloud.retry',
+    'set.cloud.status.connecting',
+    'set.cloud.status.connected',
+    'set.cloud.status.error',
+    'set.cloud.anonymousWarning',
+    'set.cloud.keyWarning',
+    'set.cloud.banner.error',
+    'set.cloud.gate.title',
+    'set.cloud.gate.loading',
+    'set.cloud.gate.error',
+    'set.cloud.err.notConfigured',
+    'set.cloud.err.configurationNotFound',
+    'set.cloud.err.unauthorizedDomain',
+    'set.cloud.err.permission',
+    'set.cloud.err.offline',
   ];
 
-  it('provides storage copy in both languages', () => {
+  it('provides cloud copy in both languages', () => {
     for (const key of keys) {
       expect(translate('en', key)).not.toBe(key);
       expect(translate('ar', key)).not.toBe(key);
     }
   });
 
-  it('interpolates the file name in storage copy', () => {
-    expect(translate('en', 'set.storage.toast.connected.desc', { name: 'x.json' })).toBe(
-      'Saving to x.json.',
-    );
-    expect(translate('ar', 'set.storage.gate.permission', { name: 'x.json' })).toContain(
-      'x.json',
-    );
+  it('interpolates the last synced date and time', () => {
+    const params = { date: '2 Jan 2026', time: '10:30' };
+    expect(translate('en', 'set.cloud.lastSynced', params)).toContain('2 Jan 2026');
+    expect(translate('en', 'set.cloud.lastSynced', params)).toContain('10:30');
+    expect(translate('ar', 'set.cloud.lastSynced', params)).toContain('2 Jan 2026');
   });
 });
 

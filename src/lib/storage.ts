@@ -6,7 +6,6 @@ import { sanitizeFlight, sanitizeSettings, isRecord } from '@/lib/validation';
 import { isLanguage, t } from '@/lib/i18n';
 
 export const DATA_KEY = 'ekflight.data.v1';
-export const STORAGE_KEY = 'ekflight.storage.v1';
 export const THEME_KEY = 'ekflight.theme';
 export const LANG_KEY = 'ekflight.language';
 export const CACHE_KEY = 'ekflight.cache.v1';
@@ -125,19 +124,6 @@ export function readStoredAppData(): AppData | null {
     return parseAppData(raw);
   } catch {
     return null;
-  }
-}
-
-export function loadAppData(): AppData {
-  return readStoredAppData() ?? createDefaultData();
-}
-
-export function saveAppData(data: AppData): boolean {
-  try {
-    localStorage.setItem(DATA_KEY, JSON.stringify(data));
-    return true;
-  } catch {
-    return false;
   }
 }
 

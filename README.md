@@ -19,16 +19,15 @@ view. Built with React, TypeScript, and Vite.
 - **Flight history** — review logged flights and monthly totals.
 - **Crew view** — contact windows and layover details to share with family.
 - **Settings** — name, base/time zone preferences, language, demo mode, API key,
-  storage location, and JSON export/import of your data.
+  cloud sync status, and JSON export/import of your data.
 - **Bilingual (English / العربية)** — switch language from the top bar or
   Settings; the full UI, toasts, and library messages are translated, and the
   layout flips to right-to-left (RTL) for Arabic.
 - **Motion** — page transitions, staggered card entrances, an animated
   traveling plane on route lines, and count-up stats, all respecting the
   user's reduced-motion preference.
-- Data is stored in the browser (`localStorage`) by default, or auto-saved to a
-  JSON file you choose in Settings (Chrome/Edge desktop). Nothing is sent to a
-  server except optional live lookups.
+- Flights, notes, and settings sync automatically to Firebase Firestore under an
+  anonymous account. JSON export/import remains available for manual backups.
 
 ## Tech stack
 
@@ -40,6 +39,7 @@ view. Built with React, TypeScript, and Vite.
 - motion (animations) + Noto Sans Arabic (Arabic typography)
 - cobe (interactive WebGL globe)
 - Vitest + Testing Library
+- Firebase Authentication (anonymous) and Firestore
 - AeroDataBox (RapidAPI) for optional live flight data
 
 ## Getting started
@@ -54,29 +54,77 @@ npm run dev
 The dev server respects the configured base path, so open
 http://localhost:5173/Tracking-Flight/.
 
-## Storage: browser or file
+## Cloud storage (Firebase)
 
-The default store is the browser's `localStorage`, which works on every browser
-and keeps a single copy on this device.
+All app data is saved to Google Cloud Firestore using an anonymous Firebase
+account. There is no login screen: the first visit creates a permanent anonymous
+account in this browser, and every change is written to a single Firestore
+document at `users/{uid}` after a short debounce.
 
-On Chromium desktop (Chrome/Edge) you can switch **Settings → Where your data is
-saved** to a JSON file you control:
+### 1. Create the Firebase project
 
-- The app reads and writes the file automatically after every change, with a
-  short debounce.
-- The file handle is remembered in IndexedDB. Browsers may ask you to reconnect
-  and re-grant permission after a restart; a banner appears when that is needed.
-- Copy keeps the browser copy as a backup. Move clears the browser copy and turns
-  off the safety mirror, so the file becomes the only copy. The app never
-  deletes a file; switching back to browser storage leaves it on disk.
-- The data file includes your API key if you added one. Keep it private.
-- If a file is deleted, renamed, or permission is revoked, the app falls back to
-  the browser copy and offers to reconnect, choose another file, or continue
-  with browser storage.
-- File mode is disabled in browsers without the File System Access API
-  (for example Safari or Firefox).
+1. Create a project in the [Firebase console](https://console.firebase.google.com/).
+2. Under **Authentication → Sign-in method**, enable **Anonymous**.
+3. Create a **Firestore Database** (production mode is fine).
+4. Add a **Web app** and copy its config values.
 
-Existing JSON export/import remains available for manual backups.
+### 2. Configure the environment
+
+Create `.env` from `.env.example` and fill in the web app config:
+
+```bash
+VITE_FIREBASE_API_KEY=your-firebase-web-api-key
+VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your-project-id
+VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
+VITE_FIREBASE_MESSAGING_SENDER_ID=your-messaging-sender-id
+VITE_FIREBASE_APP_ID=your-firebase-app-id
+```
+
+`.env` is git-ignored. Set the same values in your deployment environment
+(for example, GitHub Actions secrets) before building.
+
+### 3. Deploy the security rules
+
+The included `firestore.rules` only lets a signed-in user read and write their
+own `users/{uid}` document. Deploy them with the Firebase CLI:
+
+```bash
+npm install -g firebase-tools
+firebase login
+firebase deploy --only firestore:rules --project your-project-id
+```
+
+### How cloud sync behaves
+
+- Every change is debounced (about 500 ms) and then written to Firestore.
+  Pending writes are flushed when the tab is hidden or closed.
+- On load, the newest version wins: if the cloud document is newer it replaces
+  the local state; otherwise the local state is saved to the cloud.
+- Existing `localStorage` data from older versions is migrated once, then cleared.
+- The UI shows a connecting gate on first load and a banner with a retry action
+  if Firebase is unreachable or the rules reject the request.
+- The anonymous account is tied to this browser. Clearing site data or using
+  another device starts a new, empty account, so export a backup regularly.
+- The Firestore document includes your AeroDataBox API key if you added one.
+  Anyone with the account ID and access to the Firebase project can read it.
+- Firestore documents are limited to 1 MiB. The app shows an error instead of
+  writing an oversized document.
+
+JSON export/import in Settings remains available for manual backups and moving
+data between accounts.
+
+### Troubleshooting
+
+- **`auth/configuration-not-found`** — Firebase Authentication is not set up for
+  the project behind these credentials. Open
+  [Authentication](https://console.firebase.google.com/project/tracking-flight-c7f2f/authentication/providers)
+  and click **Get started**, then enable the **Anonymous** provider. Also confirm
+  all six `VITE_FIREBASE_*` values come from the same web app.
+- **`auth/unauthorized-domain`** — add `localhost` (for development) and your
+  deployed host under **Authentication → Settings → Authorized domains**.
+- **Changes to `.env` are ignored** — Vite only reads env files at startup.
+  Restart `npm run dev`, or rebuild for production.
 
 ## Live data vs demo mode
 
@@ -126,7 +174,7 @@ npm run deploy
 src/
   components/   UI, layout, and flight-specific components
   hooks/        Store, data fetching, and utility hooks
-  lib/          API client, datetime, summary, storage/file persistence, export/import, mock data
+  lib/          API client, datetime, summary, Firebase/cloud persistence, export/import, mock data
   pages/        Route pages (Dashboard, Track, History, Crew, Settings)
   types/        Shared TypeScript types
   test/         Test setup

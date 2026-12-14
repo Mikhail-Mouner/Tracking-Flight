@@ -2,17 +2,13 @@ import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import {
   Check,
+  Copy,
   Download,
   Eye,
   EyeOff,
-  FileJson,
-  FilePlus2,
-  FolderOpen,
-  HardDrive,
   KeyRound,
   Monitor,
   Moon,
-  Power,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -20,9 +16,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AppData, ImportPreview, ThemePreference } from '@/types/settings';
-import type { FileStorageStatus } from '@/types/storage';
-import type { StorageSwitchAction } from '@/hooks/store-context';
+import type { ImportPreview, ThemePreference } from '@/types/settings';
+import type { CloudStorageStatus } from '@/types/storage';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -41,15 +36,6 @@ import { useToast } from '@/components/ui/Toast';
 import { useFlights, useSettings, useStorage } from '@/hooks/useStore';
 import { useI18n } from '@/hooks/useI18n';
 import { LANGUAGES, t as translate } from '@/lib/i18n';
-import { parseAppData } from '@/lib/storage';
-import {
-  fileErrorMessage,
-  isFileSystemAccessSupported,
-  isPickerAbort,
-  pickExistingDataFile,
-  pickNewDataFile,
-  readDataFile,
-} from '@/lib/fileSystemAccess';
 import {
   buildExportEnvelope,
   downloadJson,
@@ -57,7 +43,7 @@ import {
   parseImportPayload,
   readJsonFile,
 } from '@/lib/exportImport';
-import { formatDateLong } from '@/lib/datetime';
+import { formatDateLong, formatTime } from '@/lib/datetime';
 import { cn } from '@/lib/cn';
 
 const THEME_OPTIONS: { value: ThemePreference; labelKey: string; icon: typeof Sun }[] = [
@@ -66,89 +52,18 @@ const THEME_OPTIONS: { value: ThemePreference; labelKey: string; icon: typeof Su
   { value: 'system', labelKey: 'set.theme.system', icon: Monitor },
 ];
 
-const STORAGE_STATUS_KEYS: Record<FileStorageStatus, string> = {
-  local: 'set.storage.status.local',
-  unsupported: 'set.storage.status.unsupported',
-  loading: 'set.storage.status.loading',
-  connected: 'set.storage.status.connected',
-  'needs-permission': 'set.storage.status.needsPermission',
-  missing: 'set.storage.status.missing',
-  error: 'set.storage.status.error',
+const CLOUD_STATUS_KEYS: Record<CloudStorageStatus, string> = {
+  connecting: 'set.cloud.status.connecting',
+  connected: 'set.cloud.status.connected',
+  error: 'set.cloud.status.error',
 };
 
-function storageBadgeVariant(
-  status: FileStorageStatus,
+function cloudBadgeVariant(
+  status: CloudStorageStatus,
 ): 'neutral' | 'emerald' | 'amber' | 'rose' {
   if (status === 'connected') return 'emerald';
-  if (status === 'missing' || status === 'error') return 'rose';
-  if (status === 'needs-permission' || status === 'unsupported') return 'amber';
-  return 'neutral';
-}
-
-type StorageDialogState =
-  | { kind: 'setup' }
-  | { kind: 'new'; handle: FileSystemFileHandle; action: StorageSwitchAction }
-  | {
-      kind: 'existing';
-      handle: FileSystemFileHandle;
-      preview: AppData | null;
-      readError?: string;
-      choice: 'load' | 'replace';
-      action: StorageSwitchAction;
-    }
-  | { kind: 'local'; action: StorageSwitchAction };
-
-function StorageActionChoice({
-  value,
-  onChange,
-  copyDescription,
-  moveDescription,
-}: {
-  value: StorageSwitchAction;
-  onChange: (action: StorageSwitchAction) => void;
-  copyDescription: string;
-  moveDescription: string;
-}) {
-  const options: { value: StorageSwitchAction; label: string; description: string }[] = [
-    { value: 'copy', label: translate('set.storage.copy'), description: copyDescription },
-    { value: 'move', label: translate('set.storage.move'), description: moveDescription },
-  ];
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {options.map((option) => {
-        const active = value === option.value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onChange(option.value)}
-            aria-pressed={active}
-            className={cn(
-              'flex flex-col items-start gap-1 rounded-xl border p-3 text-start transition',
-              active
-                ? 'border-ek-red/50 bg-ek-red/5 dark:border-ek-gold/50 dark:bg-ek-gold/10'
-                : 'border-sand-200 bg-white/60 hover:border-slate-300 hover:bg-sand-50 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]',
-            )}
-          >
-            <span
-              className={cn(
-                'flex items-center gap-1.5 text-sm font-bold',
-                active
-                  ? 'text-ek-red dark:text-ek-gold'
-                  : 'text-slate-900 dark:text-white',
-              )}
-            >
-              {active ? <Check className="h-3.5 w-3.5" /> : null}
-              {option.label}
-            </span>
-            <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              {option.description}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
+  if (status === 'error') return 'rose';
+  return 'amber';
 }
 
 function errorMessage(error: unknown): string {
@@ -168,12 +83,7 @@ export function SettingsPage() {
   const { settings, updateSettings } = useSettings();
   const { t } = useI18n();
   const { flights, activeFlightId, clearFlights, loadDemoData, importData } = useFlights();
-  const {
-    storage,
-    connectStorageHandle,
-    reconnectStorageFile,
-    disconnectStorageFile,
-  } = useStorage();
+  const { storage, retryCloud } = useStorage();
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -186,12 +96,8 @@ export function SettingsPage() {
   const [restoreSettings, setRestoreSettings] = useState(true);
   const [importError, setImportError] = useState<string | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
-  const [storageDialog, setStorageDialog] = useState<StorageDialogState | null>(null);
-  const [storageBusy, setStorageBusy] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(null);
-
-  const storageSupported = isFileSystemAccessSupported();
-  const fileMode = storage.mode === 'file';
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [copiedUid, setCopiedUid] = useState(false);
 
   const saveProfile = () => {
     updateSettings({
@@ -293,147 +199,44 @@ export function SettingsPage() {
     setPreview(null);
   };
 
-  const runStorageAction = async (action: () => Promise<void>) => {
-    setStorageBusy(true);
-    setStorageError(null);
+  const handleRetryCloud = async () => {
+    setCloudBusy(true);
     try {
-      await action();
-    } catch (error) {
-      const message = errorMessage(error);
-      setStorageError(message);
+      await retryCloud();
       toast({
-        title: t('set.storage.toast.error.title'),
-        description: message,
+        title: t('set.cloud.toast.reconnected.title'),
+        description: t('set.cloud.toast.reconnected.desc'),
+        variant: 'success',
+      });
+    } catch (error) {
+      toast({
+        title: t('set.cloud.toast.error.title'),
+        description: errorMessage(error),
         variant: 'error',
       });
     } finally {
-      setStorageBusy(false);
+      setCloudBusy(false);
     }
   };
 
-  const updateStorageDialog = (
-    updater: (dialog: StorageDialogState) => StorageDialogState,
-  ) => {
-    setStorageDialog((prev) => (prev ? updater(prev) : prev));
-  };
-
-  const setStorageAction = (action: StorageSwitchAction) => {
-    updateStorageDialog((dialog) =>
-      dialog.kind === 'setup' ? dialog : { ...dialog, action },
-    );
-  };
-
-  const openStorageSetup = () => {
-    setStorageError(null);
-    setStorageDialog({ kind: 'setup' });
-  };
-
-  const pickNewStorageFile = async () => {
+  const copyUid = async () => {
+    if (!storage.uid) return;
     try {
-      const handle = await pickNewDataFile();
-      setStorageDialog({ kind: 'new', handle, action: 'copy' });
-    } catch (error) {
-      if (!isPickerAbort(error)) {
-        const message = fileErrorMessage(error);
-        setStorageError(message);
-        toast({
-          title: t('set.storage.toast.error.title'),
-          description: message,
-          variant: 'error',
-        });
-      }
+      await navigator.clipboard.writeText(storage.uid);
+      setCopiedUid(true);
+      toast({
+        title: t('set.cloud.uidCopied.title'),
+        description: t('set.cloud.uidCopied.desc'),
+        variant: 'success',
+      });
+      setTimeout(() => setCopiedUid(false), 2_000);
+    } catch {
+      toast({
+        title: t('set.cloud.toast.error.title'),
+        description: t('set.err.generic'),
+        variant: 'error',
+      });
     }
-  };
-
-  const pickExistingStorageFile = async () => {
-    try {
-      const handle = await pickExistingDataFile();
-      let parsed: AppData | null = null;
-      let readError: string | undefined;
-      try {
-        parsed = parseAppData(await readDataFile(handle));
-      } catch (error) {
-        readError = fileErrorMessage(error);
-      }
-      setStorageDialog({
-        kind: 'existing',
-        handle,
-        preview: parsed,
-        ...(readError ? { readError } : {}),
-        choice: parsed ? 'load' : 'replace',
-        action: 'copy',
-      });
-    } catch (error) {
-      if (!isPickerAbort(error)) {
-        const message = fileErrorMessage(error);
-        setStorageError(message);
-        toast({
-          title: t('set.storage.toast.error.title'),
-          description: message,
-          variant: 'error',
-        });
-      }
-    }
-  };
-
-  const confirmNewStorage = () => {
-    if (storageDialog?.kind !== 'new') return;
-    const { handle, action } = storageDialog;
-    void runStorageAction(async () => {
-      await connectStorageHandle(handle, { source: 'current', action });
-      toast({
-        title: t('set.storage.toast.connected.title'),
-        description: t('set.storage.toast.connected.desc', { name: handle.name }),
-        variant: 'success',
-      });
-      setStorageDialog(null);
-    });
-  };
-
-  const confirmExistingStorage = () => {
-    if (storageDialog?.kind !== 'existing') return;
-    const { handle, choice, action } = storageDialog;
-    const source = choice === 'load' ? 'file' : 'current';
-    const effectiveAction = source === 'file' ? 'copy' : action;
-    void runStorageAction(async () => {
-      await connectStorageHandle(handle, { source, action: effectiveAction });
-      toast({
-        title: t('set.storage.toast.connected.title'),
-        description: t('set.storage.toast.connected.desc', { name: handle.name }),
-        variant: 'success',
-      });
-      setStorageDialog(null);
-    });
-  };
-
-  const confirmLocalStorage = () => {
-    if (storageDialog?.kind !== 'local') return;
-    const { action } = storageDialog;
-    void runStorageAction(async () => {
-      await disconnectStorageFile(action);
-      toast({
-        title: t('set.storage.toast.local.title'),
-        description: t('set.storage.toast.local.desc'),
-        variant: 'success',
-      });
-      setStorageDialog(null);
-    });
-  };
-
-  const handleReconnectStorage = () => {
-    void runStorageAction(async () => {
-      const direction = await reconnectStorageFile();
-      toast({
-        title: t('set.storage.toast.reconnected.title'),
-        description: t(
-          direction === 'write'
-            ? 'set.storage.toast.reconnected.browser'
-            : 'set.storage.toast.reconnected.file',
-          { name: storage.fileName ?? t('set.storage.fileName') },
-        ),
-        variant: 'success',
-      });
-    });
   };
 
   return (
@@ -652,213 +455,98 @@ export function SettingsPage() {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>{t('set.storage.title')}</CardTitle>
-            <CardDescription>{t('set.storage.desc')}</CardDescription>
+            <CardTitle>{t('set.cloud.title')}</CardTitle>
+            <CardDescription>{t('set.cloud.desc')}</CardDescription>
           </div>
-          {fileMode ? (
-            <Badge
-              variant={storageBadgeVariant(storage.status)}
-              dot={
-                storage.status === 'connected'
-                  ? 'bg-emerald-500'
-                  : storage.status === 'missing' || storage.status === 'error'
-                    ? 'bg-rose-500'
-                    : 'bg-amber-500'
-              }
-            >
-              {t(STORAGE_STATUS_KEYS[storage.status])}
-            </Badge>
-          ) : null}
+          <Badge
+            variant={cloudBadgeVariant(storage.status)}
+            dot={
+              storage.status === 'connected'
+                ? 'bg-emerald-500'
+                : storage.status === 'error'
+                  ? 'bg-rose-500'
+                  : 'bg-amber-500'
+            }
+          >
+            {t(CLOUD_STATUS_KEYS[storage.status])}
+          </Badge>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (fileMode) {
-                  setStorageError(null);
-                  setStorageDialog({ kind: 'local', action: 'copy' });
+          <div className="rounded-xl border border-sand-200 p-4 dark:border-white/5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  {t('set.cloud.account')}
+                </p>
+                <p className="truncate font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  {storage.uid ?? '—'}
+                </p>
+              </div>
+              <Badge
+                variant={cloudBadgeVariant(storage.status)}
+                dot={
+                  storage.status === 'connected'
+                    ? 'bg-emerald-500'
+                    : storage.status === 'error'
+                      ? 'bg-rose-500'
+                      : 'bg-amber-500'
                 }
-              }}
-              aria-pressed={!fileMode}
-              className={cn(
-                'flex flex-col items-start gap-1 rounded-xl border p-3 text-start transition',
-                !fileMode
-                  ? 'border-ek-red/50 bg-ek-red/5 dark:border-ek-gold/50 dark:bg-ek-gold/10'
-                  : 'border-sand-200 bg-white/60 hover:border-slate-300 hover:bg-sand-50 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]',
-              )}
-            >
-              <span
-                className={cn(
-                  'flex items-center gap-2 text-sm font-bold',
-                  !fileMode
-                    ? 'text-ek-red dark:text-ek-gold'
-                    : 'text-slate-900 dark:text-white',
-                )}
               >
-                <HardDrive className="h-4 w-4" />
-                {t('set.storage.local')}
-                {!fileMode ? <Check className="h-3.5 w-3.5" /> : null}
-              </span>
-              <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                {t('set.storage.localDesc')}
-              </span>
-            </button>
+                {t(CLOUD_STATUS_KEYS[storage.status])}
+              </Badge>
+            </div>
 
-            <button
-              type="button"
-              onClick={openStorageSetup}
-              disabled={!storageSupported}
-              aria-pressed={fileMode}
-              className={cn(
-                'flex flex-col items-start gap-1 rounded-xl border p-3 text-start transition disabled:pointer-events-none disabled:opacity-60',
-                fileMode
-                  ? 'border-ek-red/50 bg-ek-red/5 dark:border-ek-gold/50 dark:bg-ek-gold/10'
-                  : 'border-sand-200 bg-white/60 hover:border-slate-300 hover:bg-sand-50 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]',
-              )}
-            >
-              <span
-                className={cn(
-                  'flex items-center gap-2 text-sm font-bold',
-                  fileMode
-                    ? 'text-ek-red dark:text-ek-gold'
-                    : 'text-slate-900 dark:text-white',
-                )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={copyUid}
+                disabled={!storage.uid}
+                icon={
+                  copiedUid ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )
+                }
               >
-                <FileJson className="h-4 w-4" />
-                {t('set.storage.file')}
-                {fileMode ? <Check className="h-3.5 w-3.5" /> : null}
-              </span>
-              <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                {t('set.storage.fileDesc')}
-              </span>
-            </button>
+                {copiedUid ? t('set.cloud.uidCopied') : t('set.cloud.copyUid')}
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleRetryCloud}
+                loading={cloudBusy}
+                icon={<RefreshCw className="h-3.5 w-3.5" />}
+              >
+                {t('set.cloud.retry')}
+              </Button>
+            </div>
+
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              {storage.lastSyncedAt
+                ? t('set.cloud.lastSynced', {
+                    date: formatDateLong(storage.lastSyncedAt, settings.homeTimeZone),
+                    time: formatTime(storage.lastSyncedAt, settings.homeTimeZone),
+                  })
+                : t('set.cloud.notSynced')}
+            </p>
+
+            {storage.error ? (
+              <p role="alert" className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-300">
+                {storage.error}
+              </p>
+            ) : null}
           </div>
 
-          {!storageSupported ? (
-            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-              {t('set.storage.unsupported')}
+          <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 p-3.5 dark:border-amber-900/40 dark:bg-amber-950/15">
+            <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+              {t('set.cloud.anonymousWarning')}
             </p>
-          ) : null}
+          </div>
 
-          {fileMode || storage.fileName ? (
-            <div className="rounded-xl border border-sand-200 p-4 dark:border-white/5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                    {t('set.storage.fileName')}
-                  </p>
-                  <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                    {storage.fileName ?? '—'}
-                  </p>
-                </div>
-                {fileMode ? (
-                  <Badge
-                    variant={storageBadgeVariant(storage.status)}
-                    dot={
-                      storage.status === 'connected'
-                        ? 'bg-emerald-500'
-                        : storage.status === 'missing' || storage.status === 'error'
-                          ? 'bg-rose-500'
-                          : 'bg-amber-500'
-                    }
-                  >
-                    {t(STORAGE_STATUS_KEYS[storage.status])}
-                  </Badge>
-                ) : null}
-              </div>
-
-              {fileMode ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={pickNewStorageFile}
-                    disabled={storageBusy || !storageSupported}
-                    icon={<FilePlus2 className="h-3.5 w-3.5" />}
-                  >
-                    {t('set.storage.change')}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={pickExistingStorageFile}
-                    disabled={storageBusy || !storageSupported}
-                    icon={<FolderOpen className="h-3.5 w-3.5" />}
-                  >
-                    {t('set.storage.open')}
-                  </Button>
-                  {storage.status !== 'connected' &&
-                  storage.status !== 'loading' &&
-                  storage.status !== 'unsupported' &&
-                  storageSupported ? (
-                    <Button
-                      size="sm"
-                      onClick={handleReconnectStorage}
-                      loading={storageBusy}
-                      icon={<RefreshCw className="h-3.5 w-3.5" />}
-                    >
-                      {t('set.storage.reconnect')}
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setStorageError(null);
-                      setStorageDialog({ kind: 'local', action: 'copy' });
-                    }}
-                    disabled={storageBusy}
-                    icon={<Power className="h-3.5 w-3.5" />}
-                  >
-                    {t('set.storage.stop')}
-                  </Button>
-                </div>
-              ) : storageSupported ? (
-                <div className="mt-3">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleReconnectStorage}
-                    loading={storageBusy}
-                    icon={<RefreshCw className="h-3.5 w-3.5" />}
-                  >
-                    {t('set.storage.reconnectLast')}
-                  </Button>
-                </div>
-              ) : null}
-
-              {fileMode ? (
-                <>
-                  <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                    {storage.mirror
-                      ? t('set.storage.mirrorOn')
-                      : t('set.storage.mirrorOff')}
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
-                    {t('set.storage.keyWarning')}
-                  </p>
-                </>
-              ) : null}
-
-              {storage.error ? (
-                <p role="alert" className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-300">
-                  {storage.error}
-                </p>
-              ) : null}
-              {storageError ? (
-                <p role="alert" className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-300">
-                  {storageError}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-
-          {!fileMode && storageError ? (
-            <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-300">
-              {storageError}
-            </p>
-          ) : null}
+          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            {t('set.cloud.keyWarning')}
+          </p>
         </CardContent>
       </Card>
 
@@ -867,22 +555,12 @@ export function SettingsPage() {
           <div>
             <CardTitle>{t('set.backup.title')}</CardTitle>
             <CardDescription>
-              {fileMode
-                ? t(
-                    flights.length === 1
-                      ? 'set.backup.desc.file.one'
-                      : 'set.backup.desc.file.other',
-                    {
-                      count: flights.length,
-                      name: storage.fileName ?? t('set.storage.fileName'),
-                    },
-                  )
-                : t(
-                    flights.length === 1
-                      ? 'set.backup.desc.one'
-                      : 'set.backup.desc.other',
-                    { count: flights.length },
-                  )}
+              {t(
+                flights.length === 1
+                  ? 'set.backup.desc.one'
+                  : 'set.backup.desc.other',
+                { count: flights.length },
+              )}
             </CardDescription>
           </div>
           <Button
@@ -989,289 +667,6 @@ export function SettingsPage() {
           </div>
         </CardContent>
       </Card>
-
-      <Dialog
-        open={storageDialog?.kind === 'setup'}
-        onClose={() => setStorageDialog(null)}
-        title={t('set.storage.setup.title')}
-        description={t('set.storage.setup.desc')}
-        size="sm"
-        footer={
-          <Button variant="secondary" size="sm" onClick={() => setStorageDialog(null)}>
-            {t('common.cancel')}
-          </Button>
-        }
-      >
-        <div className="flex flex-col gap-2">
-          <Button
-            onClick={pickNewStorageFile}
-            disabled={storageBusy}
-            icon={<FilePlus2 className="h-4 w-4" />}
-          >
-            {t('set.storage.create')}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={pickExistingStorageFile}
-            disabled={storageBusy}
-            icon={<FolderOpen className="h-4 w-4" />}
-          >
-            {t('set.storage.open')}
-          </Button>
-          {storageError ? (
-            <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-300">
-              {storageError}
-            </p>
-          ) : null}
-        </div>
-      </Dialog>
-
-      <Dialog
-        open={storageDialog?.kind === 'new'}
-        onClose={() => {
-          if (!storageBusy) setStorageDialog(null);
-        }}
-        title={t('set.storage.switchFile.title')}
-        description={t('set.storage.switchFile.desc')}
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setStorageDialog(null)}
-              disabled={storageBusy}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button size="sm" onClick={confirmNewStorage} loading={storageBusy}>
-              {t('set.storage.confirm')}
-            </Button>
-          </>
-        }
-      >
-        {storageDialog?.kind === 'new' ? (
-          <div className="space-y-4">
-            <p className="truncate rounded-xl bg-sand-50 px-3 py-2 text-xs font-semibold text-slate-700 dark:bg-white/[0.04] dark:text-slate-200">
-              {storageDialog.handle.name}
-            </p>
-            <StorageActionChoice
-              value={storageDialog.action}
-              onChange={setStorageAction}
-              copyDescription={t('set.storage.copyDesc')}
-              moveDescription={t('set.storage.moveDesc')}
-            />
-            {storageDialog.action === 'move' ? (
-              <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                {t('set.storage.moveWarn')}
-              </p>
-            ) : null}
-            {storageError ? (
-              <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-300">
-                {storageError}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </Dialog>
-
-      <Dialog
-        open={storageDialog?.kind === 'existing'}
-        onClose={() => {
-          if (!storageBusy) setStorageDialog(null);
-        }}
-        title={t('set.storage.existing.title')}
-        description={
-          storageDialog?.kind === 'existing'
-            ? storageDialog.preview
-              ? t(
-                  storageDialog.preview.flights.length === 1
-                    ? 'set.storage.existing.desc.one'
-                    : 'set.storage.existing.desc.other',
-                  { count: storageDialog.preview.flights.length },
-                )
-              : t('set.storage.existing.invalid', {
-                  message: storageDialog.readError ?? t('set.err.generic'),
-                })
-            : undefined
-        }
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setStorageDialog(null)}
-              disabled={storageBusy}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button size="sm" onClick={confirmExistingStorage} loading={storageBusy}>
-              {t('set.storage.confirm')}
-            </Button>
-          </>
-        }
-      >
-        {storageDialog?.kind === 'existing' ? (
-          <div className="space-y-4">
-            <p className="truncate rounded-xl bg-sand-50 px-3 py-2 text-xs font-semibold text-slate-700 dark:bg-white/[0.04] dark:text-slate-200">
-              {storageDialog.handle.name}
-            </p>
-
-            {storageDialog.preview ? (
-              <>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateStorageDialog((dialog) =>
-                        dialog.kind === 'existing'
-                          ? { ...dialog, choice: 'load' }
-                          : dialog,
-                      )
-                    }
-                    aria-pressed={storageDialog.choice === 'load'}
-                    className={cn(
-                      'flex flex-col items-start gap-1 rounded-xl border p-3 text-start transition',
-                      storageDialog.choice === 'load'
-                        ? 'border-ek-red/50 bg-ek-red/5 dark:border-ek-gold/50 dark:bg-ek-gold/10'
-                        : 'border-sand-200 bg-white/60 hover:border-slate-300 hover:bg-sand-50 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'flex items-center gap-1.5 text-sm font-bold',
-                        storageDialog.choice === 'load'
-                          ? 'text-ek-red dark:text-ek-gold'
-                          : 'text-slate-900 dark:text-white',
-                      )}
-                    >
-                      {storageDialog.choice === 'load' ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : null}
-                      {t('set.storage.existing.load')}
-                    </span>
-                    <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      {t('set.storage.existing.loadDesc')}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateStorageDialog((dialog) =>
-                        dialog.kind === 'existing'
-                          ? { ...dialog, choice: 'replace' }
-                          : dialog,
-                      )
-                    }
-                    aria-pressed={storageDialog.choice === 'replace'}
-                    className={cn(
-                      'flex flex-col items-start gap-1 rounded-xl border p-3 text-start transition',
-                      storageDialog.choice === 'replace'
-                        ? 'border-ek-red/50 bg-ek-red/5 dark:border-ek-gold/50 dark:bg-ek-gold/10'
-                        : 'border-sand-200 bg-white/60 hover:border-slate-300 hover:bg-sand-50 dark:border-white/10 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'flex items-center gap-1.5 text-sm font-bold',
-                        storageDialog.choice === 'replace'
-                          ? 'text-ek-red dark:text-ek-gold'
-                          : 'text-slate-900 dark:text-white',
-                      )}
-                    >
-                      {storageDialog.choice === 'replace' ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : null}
-                      {t('set.storage.existing.replace')}
-                    </span>
-                    <span className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                      {t('set.storage.existing.replaceDesc')}
-                    </span>
-                  </button>
-                </div>
-
-                {storageDialog.choice === 'replace' ? (
-                  <>
-                    <StorageActionChoice
-                      value={storageDialog.action}
-                      onChange={setStorageAction}
-                      copyDescription={t('set.storage.copyDesc')}
-                      moveDescription={t('set.storage.moveDesc')}
-                    />
-                    {storageDialog.action === 'move' ? (
-                      <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                        {t('set.storage.moveWarn')}
-                      </p>
-                    ) : null}
-                  </>
-                ) : null}
-              </>
-            ) : (
-              <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                {t('set.storage.existing.replaceDesc')}
-              </p>
-            )}
-
-            {storageError ? (
-              <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-300">
-                {storageError}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </Dialog>
-
-      <Dialog
-        open={storageDialog?.kind === 'local'}
-        onClose={() => {
-          if (!storageBusy) setStorageDialog(null);
-        }}
-        title={t('set.storage.switchLocal.title')}
-        description={t('set.storage.switchLocal.desc')}
-        size="sm"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setStorageDialog(null)}
-              disabled={storageBusy}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button size="sm" onClick={confirmLocalStorage} loading={storageBusy}>
-              {t('set.storage.confirm')}
-            </Button>
-          </>
-        }
-      >
-        {storageDialog?.kind === 'local' ? (
-          <div className="space-y-4">
-            {storage.fileName ? (
-              <p className="truncate rounded-xl bg-sand-50 px-3 py-2 text-xs font-semibold text-slate-700 dark:bg-white/[0.04] dark:text-slate-200">
-                {storage.fileName}
-              </p>
-            ) : null}
-            <StorageActionChoice
-              value={storageDialog.action}
-              onChange={setStorageAction}
-              copyDescription={t('set.storage.copyFileDesc')}
-              moveDescription={t('set.storage.moveFileDesc')}
-            />
-            {storageDialog.action === 'move' ? (
-              <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                {t('set.storage.moveFileWarn')}
-              </p>
-            ) : null}
-            {storageError ? (
-              <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-300">
-                {storageError}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </Dialog>
 
       <Dialog
         open={Boolean(preview)}
