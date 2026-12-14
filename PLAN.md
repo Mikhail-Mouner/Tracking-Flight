@@ -104,6 +104,24 @@ Decisions locked in:
 - Tests: `geo.test.ts`, `globeScene.test.ts`, `FlightGlobe.test.tsx`, plus an
   App dashboard assertion.
 
+## Phase 7 — Selectable storage: browser vs. JSON file ✅
+
+- Added device-level storage config (`ekflight.storage.v1`), a localStorage
+  safety mirror, and `ekflight.language` for early-paint language.
+- Added File System Access support detection, pickers, read/write helper, and
+  IndexedDB handle persistence with an in-memory fallback.
+- Added debounced, serialized file writes with mirror-first saves and status
+  events; flush on switch and page hide.
+- StoreProvider now hydrates from the mirror, then the file; newer data wins,
+  and file mode without a mirror shows a reconnect gate.
+- Settings has a storage card: browser/file selector, create/open/change file,
+  reconnect, status badges, Copy/Move dialogs, and existing-file load/replace.
+  App-wide banner surfaces permission, missing-file, and write problems.
+- EN/AR storage copy added; privacy/backup copy made storage-aware.
+- Tests: storage config, `parseAppData`, File System Access helpers, handle
+  store fallback, file persistence, settings storage card, gate integration,
+  and i18n storage keys (109 tests total).
+
 ---
 
 ## Affected files (overview)

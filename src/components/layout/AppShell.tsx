@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Topbar } from '@/components/layout/Topbar';
 import { MobileNav } from '@/components/layout/MobileNav';
+import { StorageBanner } from '@/components/layout/StorageBanner';
 import { navTitleForPath } from '@/components/layout/nav';
 import { useI18n } from '@/hooks/useI18n';
 
@@ -31,6 +32,7 @@ export function AppShell() {
           id="main"
           className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-10 lg:pt-7"
         >
+          <StorageBanner />
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={pathname}

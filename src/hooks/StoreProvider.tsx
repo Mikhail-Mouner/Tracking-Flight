@@ -1,17 +1,40 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AppData } from '@/types/settings';
 import type { Flight, TrackedFlight } from '@/types/flight';
+import type { StorageState } from '@/types/storage';
 import {
-  loadAppData,
+  clearAppData,
+  createDefaultData,
+  parseAppData,
+  readLanguagePreference,
+  readStoredAppData,
   saveAppData,
+  writeLanguagePreference,
   writeThemePreference,
 } from '@/lib/storage';
+import { readStorageConfig, writeStorageConfig } from '@/lib/storageConfig';
 import { isSupportedTimeZone } from '@/lib/datetime';
-import { setI18nLanguage, dirFor, DEFAULT_LANGUAGE } from '@/lib/i18n';
+import { setI18nLanguage, dirFor, DEFAULT_LANGUAGE, t } from '@/lib/i18n';
 import { createDemoFlights } from '@/lib/mock/demo';
+import {
+  fileErrorMessage,
+  isFileSystemAccessSupported,
+  isMissingFileError,
+  queryFilePermission,
+  readDataFile,
+  requestFilePermission,
+  writeDataFile,
+} from '@/lib/fileSystemAccess';
+import {
+  deleteFileHandle,
+  getFileHandle,
+  putFileHandle,
+} from '@/lib/fileHandleStore';
+import { FilePersistence } from '@/lib/filePersistence';
 import { StoreContext } from '@/hooks/store-context';
 import type { StoreContextValue } from '@/hooks/store-context';
+import { StorageGate } from '@/components/layout/StorageGate';
 
 function sortFlights(flights: TrackedFlight[]): TrackedFlight[] {
   return [...flights].sort(
@@ -29,18 +52,17 @@ function toTracked(flight: Flight, existing?: TrackedFlight): TrackedFlight {
   };
 }
 
-function initialData(): AppData {
-  const loaded = loadAppData();
+function seedIfNeeded(data: AppData): AppData {
   if (
-    loaded.settings.demoMode === false ||
-    loaded.flights.length > 0 ||
-    loaded.seededDemo
+    data.settings.demoMode === false ||
+    data.flights.length > 0 ||
+    data.seededDemo
   ) {
-    return loaded;
+    return data;
   }
   const demo = createDemoFlights();
   return {
-    ...loaded,
+    ...data,
     flights: sortFlights(demo.flights),
     activeFlightId: demo.activeFlightId,
     seededDemo: true,
@@ -48,10 +70,99 @@ function initialData(): AppData {
   };
 }
 
+function timeOf(value: string | undefined): number {
+  if (!value) return 0;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
+function defaultBootData(): AppData {
+  const data = createDefaultData();
+  const language = readLanguagePreference();
+  return language
+    ? { ...data, settings: { ...data.settings, language } }
+    : data;
+}
+
+function initialStorageState(boot: {
+  config: ReturnType<typeof readStorageConfig>;
+  supported: boolean;
+}): StorageState {
+  if (boot.config.mode === 'local') {
+    return {
+      mode: 'local',
+      status: 'local',
+      mirror: true,
+      ...(boot.config.fileName ? { fileName: boot.config.fileName } : {}),
+    };
+  }
+  return {
+    mode: 'file',
+    status: boot.supported ? 'loading' : 'unsupported',
+    mirror: boot.config.mirror,
+    ...(boot.config.fileName ? { fileName: boot.config.fileName } : {}),
+  };
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<AppData>(initialData);
+  const [boot] = useState(() => ({
+    config: readStorageConfig(),
+    stored: readStoredAppData(),
+    supported: isFileSystemAccessSupported(),
+  }));
+
+  const [data, setData] = useState<AppData>(() =>
+    boot.config.mode === 'local'
+      ? seedIfNeeded(boot.stored ?? createDefaultData())
+      : boot.stored ?? defaultBootData(),
+  );
+
+  const [storage, setStorage] = useState<StorageState>(() =>
+    initialStorageState(boot),
+  );
+
+  const [storageReady, setStorageReady] = useState(
+    boot.config.mode === 'local' || boot.stored !== null,
+  );
 
   setI18nLanguage(data.settings.language ?? DEFAULT_LANGUAGE);
+
+  const dataRef = useRef(data);
+  const hydratedRef = useRef(boot.config.mode === 'local');
+  const suppressNextSaveRef = useRef(false);
+  const persistenceRef = useRef<FilePersistence | null>(null);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  const getPersistence = useCallback(() => {
+    if (!persistenceRef.current) {
+      persistenceRef.current = new FilePersistence({
+        onEvent: (event) => {
+          if (event.state === 'saving') return;
+          if (event.state === 'saved') {
+            setStorage((prev) =>
+              prev.mode === 'file'
+                ? { ...prev, status: 'connected', error: undefined }
+                : prev,
+            );
+            return;
+          }
+          setStorage((prev) =>
+            prev.mode === 'file'
+              ? {
+                  ...prev,
+                  status: event.missing ? 'missing' : 'error',
+                  error: event.error,
+                }
+              : prev,
+          );
+        },
+      });
+    }
+    return persistenceRef.current;
+  }, []);
 
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
     typeof document !== 'undefined' &&
@@ -61,12 +172,139 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    saveAppData(data);
-  }, [data]);
+    if (boot.config.mode !== 'file') return;
+    let cancelled = false;
+
+    const hydrate = async () => {
+      if (!boot.supported) {
+        if (!cancelled) {
+          setStorage((prev) => ({
+            ...prev,
+            status: 'unsupported',
+            fileName: boot.config.fileName,
+          }));
+        }
+        hydratedRef.current = true;
+        return;
+      }
+
+      const handle = await getFileHandle();
+      if (cancelled) return;
+      if (!handle) {
+        setStorage((prev) => ({ ...prev, status: 'missing' }));
+        hydratedRef.current = true;
+        return;
+      }
+
+      const permission = await queryFilePermission(handle);
+      if (cancelled) return;
+      if (permission !== 'granted') {
+        setStorage((prev) => ({
+          ...prev,
+          status: permission === 'denied' ? 'error' : 'needs-permission',
+          fileName: handle.name,
+          error:
+            permission === 'denied'
+              ? t('set.storage.err.permission')
+              : undefined,
+        }));
+        hydratedRef.current = true;
+        return;
+      }
+
+      const persistence = getPersistence();
+      persistence.attach(handle, { mirror: boot.config.mirror });
+
+      try {
+        const raw = await readDataFile(handle);
+        if (cancelled) return;
+        const fileData = seedIfNeeded(parseAppData(raw));
+        const mirrorData = boot.stored;
+        const editedSinceLoad =
+          mirrorData !== null &&
+          dataRef.current.updatedAt !== mirrorData.updatedAt;
+        const useMirror = Boolean(
+          mirrorData &&
+            (editedSinceLoad ||
+              timeOf(mirrorData.updatedAt) > timeOf(fileData.updatedAt) ||
+              (fileData.flights.length === 0 && mirrorData.flights.length > 0)),
+        );
+        let next = useMirror && mirrorData ? mirrorData : fileData;
+        if (editedSinceLoad) next = dataRef.current;
+
+        if (useMirror || next !== fileData) {
+          await writeDataFile(handle, next);
+        }
+        if (boot.config.mirror) saveAppData(next);
+
+        suppressNextSaveRef.current = true;
+        setData(next);
+        setStorage((prev) => ({
+          ...prev,
+          mode: 'file',
+          status: 'connected',
+          fileName: handle.name,
+          mirror: boot.config.mirror,
+          error: undefined,
+        }));
+        setStorageReady(true);
+      } catch (error) {
+        if (cancelled) return;
+        setStorage((prev) => ({
+          ...prev,
+          status: isMissingFileError(error) ? 'missing' : 'error',
+          fileName: handle.name,
+          error: fileErrorMessage(error),
+        }));
+      } finally {
+        if (!cancelled) hydratedRef.current = true;
+      }
+    };
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [boot, getPersistence]);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    if (suppressNextSaveRef.current) {
+      suppressNextSaveRef.current = false;
+      return;
+    }
+    if (storage.mode === 'local') {
+      saveAppData(data);
+      return;
+    }
+    const persistence = getPersistence();
+    if (persistence.isAttached()) {
+      persistence.save(data);
+      return;
+    }
+    if (storage.mirror) saveAppData(data);
+  }, [data, storage.mode, storage.mirror, getPersistence]);
+
+  useEffect(() => {
+    const flush = () => {
+      void persistenceRef.current?.flush();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+      void persistenceRef.current?.flush();
+    };
+  }, []);
 
   useEffect(() => {
     const language = data.settings.language ?? DEFAULT_LANGUAGE;
     setI18nLanguage(language);
+    writeLanguagePreference(language);
     document.documentElement.lang = language;
     document.documentElement.dir = dirFor(language);
   }, [data.settings.language]);
@@ -91,6 +329,182 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     return undefined;
   }, [data.settings.theme]);
+
+  const connectStorageHandle = useCallback<StoreContextValue['connectStorageHandle']>(
+    async (handle, options) => {
+      if (!isFileSystemAccessSupported()) {
+        throw new Error(t('set.storage.err.unsupported'));
+      }
+      const permission = await requestFilePermission(handle);
+      if (permission !== 'granted') {
+        throw new Error(t('set.storage.err.permission'));
+      }
+
+      const persistence = getPersistence();
+      await persistence.flush();
+
+      let nextData =
+        options.source === 'file'
+          ? dataRef.current
+          : seedIfNeeded(dataRef.current);
+      if (options.source === 'file') {
+        const raw = await readDataFile(handle);
+        const parsed = parseAppData(raw);
+        nextData = seedIfNeeded(parsed);
+        if (nextData !== parsed) {
+          await writeDataFile(handle, nextData);
+        }
+      } else {
+        await writeDataFile(handle, nextData);
+      }
+
+      const savedHandle = await putFileHandle(handle);
+      const mirror = options.action === 'copy' || options.source === 'file';
+      const savedConfig = writeStorageConfig({
+        mode: 'file',
+        fileName: handle.name,
+        mirror,
+      });
+      if (!savedHandle || !savedConfig) {
+        throw new Error(t('set.storage.err.saveFailed'));
+      }
+
+      persistence.attach(handle, { mirror });
+      if (options.action === 'move' && options.source === 'current') {
+        clearAppData();
+      }
+      if (mirror) saveAppData(nextData);
+
+      suppressNextSaveRef.current = true;
+      setData(nextData);
+      hydratedRef.current = true;
+      setStorage({
+        mode: 'file',
+        status: 'connected',
+        fileName: handle.name,
+        mirror,
+      });
+      setStorageReady(true);
+    },
+    [getPersistence],
+  );
+
+  const reconnectStorageFile = useCallback<StoreContextValue['reconnectStorageFile']>(
+    async () => {
+      if (!isFileSystemAccessSupported()) {
+        setStorage((prev) => ({ ...prev, status: 'unsupported' }));
+        throw new Error(t('set.storage.err.unsupported'));
+      }
+
+      const handle = await getFileHandle();
+      if (!handle) {
+        setStorage((prev) => ({ ...prev, status: 'missing' }));
+        throw new Error(t('set.storage.err.missing'));
+      }
+
+      const permission = await requestFilePermission(handle);
+      if (permission !== 'granted') {
+        setStorage((prev) => ({
+          ...prev,
+          status: permission === 'denied' ? 'error' : 'needs-permission',
+          error: t('set.storage.err.permission'),
+        }));
+        throw new Error(t('set.storage.err.permission'));
+      }
+
+      const config = readStorageConfig();
+      let fileData: AppData;
+      try {
+        fileData = seedIfNeeded(parseAppData(await readDataFile(handle)));
+      } catch (error) {
+        setStorage((prev) => ({
+          ...prev,
+          status: isMissingFileError(error) ? 'missing' : 'error',
+          fileName: handle.name,
+          error: fileErrorMessage(error),
+        }));
+        throw error;
+      }
+
+      const current = dataRef.current;
+      const fileEmpty =
+        fileData.flights.length === 0 && current.flights.length > 0;
+      const currentIsNewer =
+        timeOf(current.updatedAt) > timeOf(fileData.updatedAt);
+      let next = fileData;
+      let direction: 'load' | 'write' = 'load';
+      if (currentIsNewer || fileEmpty) {
+        next = current;
+        direction = 'write';
+        await writeDataFile(handle, next);
+      }
+
+      const mirror = config.mirror !== false;
+      writeStorageConfig({ mode: 'file', fileName: handle.name, mirror });
+      const persistence = getPersistence();
+      persistence.attach(handle, { mirror });
+      if (mirror) saveAppData(next);
+
+      suppressNextSaveRef.current = true;
+      setData(next);
+      hydratedRef.current = true;
+      setStorage({
+        mode: 'file',
+        status: 'connected',
+        fileName: handle.name,
+        mirror,
+      });
+      setStorageReady(true);
+      return direction;
+    },
+    [getPersistence],
+  );
+
+  const disconnectStorageFile = useCallback<StoreContextValue['disconnectStorageFile']>(
+    async (action) => {
+      const persistence = getPersistence();
+      await persistence.flush();
+
+      const config = readStorageConfig();
+      const current = seedIfNeeded(dataRef.current);
+      const saved = saveAppData(current);
+      if (!saved) {
+        throw new Error(t('set.storage.err.writeFailed'));
+      }
+      if (current !== dataRef.current) {
+        dataRef.current = current;
+        setData(current);
+      }
+
+      const fileName = action === 'copy' ? config.fileName : undefined;
+      const savedConfig = writeStorageConfig({
+        mode: 'local',
+        mirror: true,
+        ...(fileName ? { fileName } : {}),
+      });
+      if (!savedConfig) {
+        throw new Error(t('set.storage.err.saveFailed'));
+      }
+
+      if (action === 'move') {
+        await deleteFileHandle();
+      }
+      persistence.detach();
+      hydratedRef.current = true;
+      setStorage({
+        mode: 'local',
+        status: 'local',
+        mirror: true,
+        ...(fileName ? { fileName } : {}),
+      });
+      setStorageReady(true);
+    },
+    [getPersistence],
+  );
+
+  const flushStorage = useCallback<StoreContextValue['flushStorage']>(async () => {
+    await getPersistence().flush();
+  }, [getPersistence]);
 
   const updateSettings = useCallback((patch: Parameters<StoreContextValue['updateSettings']>[0]) => {
     setData((prev) => {
@@ -260,6 +674,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     activeFlight,
     activeFlightId: data.activeFlightId,
     resolvedTheme,
+    storage,
     updateSettings,
     saveFlight,
     saveFlights,
@@ -269,7 +684,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearFlights,
     loadDemoData,
     importData,
+    connectStorageHandle,
+    reconnectStorageFile,
+    disconnectStorageFile,
+    flushStorage,
   };
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  return (
+    <StoreContext.Provider value={value}>
+      {storageReady ? children : <StorageGate />}
+    </StoreContext.Provider>
+  );
 }

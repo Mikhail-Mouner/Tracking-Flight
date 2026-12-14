@@ -15,6 +15,24 @@ export function useSettings() {
   return { settings, resolvedTheme, updateSettings };
 }
 
+export function useStorage() {
+  const {
+    storage,
+    connectStorageHandle,
+    reconnectStorageFile,
+    disconnectStorageFile,
+    flushStorage,
+  } = useStore();
+
+  return {
+    storage,
+    connectStorageHandle,
+    reconnectStorageFile,
+    disconnectStorageFile,
+    flushStorage,
+  };
+}
+
 export function useFlights() {
   const {
     flights,

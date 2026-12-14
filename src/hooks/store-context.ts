@@ -1,13 +1,27 @@
 import { createContext } from 'react';
 import type { Flight, TrackedFlight } from '@/types/flight';
 import type { ImportPreview, Settings } from '@/types/settings';
+import type { StorageState } from '@/types/storage';
 
-export interface StoreContextValue {
+export type StorageSwitchAction = 'copy' | 'move';
+
+export interface StorageActions {
+  connectStorageHandle: (
+    handle: FileSystemFileHandle,
+    options: { source: 'current' | 'file'; action: StorageSwitchAction },
+  ) => Promise<void>;
+  reconnectStorageFile: () => Promise<'load' | 'write'>;
+  disconnectStorageFile: (action: StorageSwitchAction) => Promise<void>;
+  flushStorage: () => Promise<void>;
+}
+
+export interface StoreContextValue extends StorageActions {
   settings: Settings;
   flights: TrackedFlight[];
   activeFlight: TrackedFlight | null;
   activeFlightId: string | null;
   resolvedTheme: 'light' | 'dark';
+  storage: StorageState;
   updateSettings: (patch: Partial<Settings>) => void;
   saveFlight: (flight: Flight) => void;
   saveFlights: (flights: Flight[], options?: { keepActive?: boolean }) => void;

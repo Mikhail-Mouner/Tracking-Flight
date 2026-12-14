@@ -82,6 +82,40 @@ describe('monthName', () => {
   });
 });
 
+describe('storage translations', () => {
+  const keys = [
+    'set.storage.title',
+    'set.storage.local',
+    'set.storage.file',
+    'set.storage.unsupported',
+    'set.storage.status.connected',
+    'set.storage.status.needsPermission',
+    'set.storage.create',
+    'set.storage.open',
+    'set.storage.reconnect',
+    'set.storage.moveWarn',
+    'set.storage.existing.invalid',
+    'set.storage.banner.needsPermission',
+    'set.storage.gate.title',
+  ];
+
+  it('provides storage copy in both languages', () => {
+    for (const key of keys) {
+      expect(translate('en', key)).not.toBe(key);
+      expect(translate('ar', key)).not.toBe(key);
+    }
+  });
+
+  it('interpolates the file name in storage copy', () => {
+    expect(translate('en', 'set.storage.toast.connected.desc', { name: 'x.json' })).toBe(
+      'Saving to x.json.',
+    );
+    expect(translate('ar', 'set.storage.gate.permission', { name: 'x.json' })).toContain(
+      'x.json',
+    );
+  });
+});
+
 describe('progressText', () => {
   it('translates known status labels', () => {
     setI18nLanguage('ar');
