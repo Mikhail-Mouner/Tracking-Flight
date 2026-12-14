@@ -17,7 +17,7 @@ createRoot(container).render(
     <MotionConfig reducedMotion="user">
       <StoreProvider>
         <ToastProvider>
-          <BrowserRouter>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
             <App />
           </BrowserRouter>
         </ToastProvider>
